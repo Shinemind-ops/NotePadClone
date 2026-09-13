@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -76,12 +76,12 @@ public class MarkdownToFlowDocumentTests
 
         foreach (var cell in GetRowCells(grid, 0))
         {
-            var text = GetCellTextBlock(cell);
+            var text = GetCellTextBox(cell);
             Assert.That(text.FontWeight, Is.EqualTo(FontWeights.Bold), $"表頭文字「{text.Text}」要粗體");
         }
 
         // Body cells must not be bold
-        var bodyText = GetCellTextBlock(GetRowCells(grid, 1)[0]);
+        var bodyText = GetCellTextBox(GetRowCells(grid, 1)[0]);
         Assert.That(bodyText.FontWeight, Is.Not.EqualTo(FontWeights.Bold));
     }
 
@@ -94,10 +94,10 @@ public class MarkdownToFlowDocumentTests
 
         // Columns 2 / 3 are `-----:` → right-aligned; columns 1 / 4 are left/right aligned
         var bodyRow = GetRowCells(grid, 1);
-        Assert.That(GetCellTextBlock(bodyRow[1]).TextAlignment, Is.EqualTo(TextAlignment.Right), "數值欄 欄2 要右對齊");
-        Assert.That(GetCellTextBlock(bodyRow[2]).TextAlignment, Is.EqualTo(TextAlignment.Right), "數值欄 欄3 要右對齊");
-        Assert.That(GetCellTextBlock(bodyRow[0]).TextAlignment, Is.EqualTo(TextAlignment.Left), "欄1 左對齊");
-        Assert.That(GetCellTextBlock(bodyRow[3]).TextAlignment, Is.EqualTo(TextAlignment.Left), "欄4 左對齊");
+        Assert.That(GetCellTextBox(bodyRow[1]).TextAlignment, Is.EqualTo(TextAlignment.Right), "數值欄 欄2 要右對齊");
+        Assert.That(GetCellTextBox(bodyRow[2]).TextAlignment, Is.EqualTo(TextAlignment.Right), "數值欄 欄3 要右對齊");
+        Assert.That(GetCellTextBox(bodyRow[0]).TextAlignment, Is.EqualTo(TextAlignment.Left), "欄1 左對齊");
+        Assert.That(GetCellTextBox(bodyRow[3]).TextAlignment, Is.EqualTo(TextAlignment.Left), "欄4 左對齊");
     }
 
     [Test]
@@ -117,8 +117,80 @@ public class MarkdownToFlowDocumentTests
         // Two body rows; the second row fills only one cell, the remaining cells are still padded empty
         var row2 = GetRowCells(grid, 2);
         Assert.That(row2.Count, Is.EqualTo(3));
-        Assert.That(GetCellTextBlock(row2[1]).Text, Is.Empty);
-        Assert.That(GetCellTextBlock(row2[2]).Text, Is.Empty);
+        Assert.That(GetCellTextBox(row2[1]).Text, Is.Empty);
+        Assert.That(GetCellTextBox(row2[2]).Text, Is.Empty);
+    }
+
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void Render_Table_RaggedRow_MoreCellsThanHeader_WidensGrid_NoThrow()
+    {
+        // v1.4.3: ragged-table crash regression test — a body row with MORE cells than the header (header 2, row 4).
+        // Before the fix alignments had only header.Count entries → IndexOutOfRange in AddTableRow.
+        const string md = @"
+| 頭1 | 頭2 |
+|-----|-----|
+| a | b | c | d |
+";
+        var doc = MarkdownToFlowDocument.Render(md);
+        var grid = GetTableGrid(doc);
+
+        Assert.That(grid.ColumnDefinitions.Count, Is.EqualTo(4), "總欄數 = max(header 2, separator 2, body 4) = 4");
+
+        // Header cells past its own width are padded empty.
+        var headerRow = GetRowCells(grid, 0);
+        Assert.That(GetCellTextBox(headerRow[2]).Text, Is.Empty);
+        Assert.That(GetCellTextBox(headerRow[3]).Text, Is.Empty);
+
+        // The wide body row keeps every cell; extra columns default to Left alignment.
+        var bodyRow = GetRowCells(grid, 1);
+        Assert.That(GetCellTextBox(bodyRow[2]).Text, Is.EqualTo("c"));
+        Assert.That(GetCellTextBox(bodyRow[3]).Text, Is.EqualTo("d"));
+        Assert.That(GetCellTextBox(bodyRow[3]).TextAlignment, Is.EqualTo(TextAlignment.Left));
+    }
+
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void Render_Table_RaggedSeparator_ShorterThanHeader_NoThrow()
+    {
+        // A delimiter row with fewer cells than the header: the missing alignment columns default to Left.
+        const string md = @"
+| 頭1 | 頭2 | 頭3 |
+|-----|-----|
+| a | b | c |
+";
+        var doc = MarkdownToFlowDocument.Render(md);
+        var grid = GetTableGrid(doc);
+
+        Assert.That(grid.ColumnDefinitions.Count, Is.EqualTo(3));
+        var bodyRow = GetRowCells(grid, 1);
+        Assert.That(GetCellTextBox(bodyRow[0]).TextAlignment, Is.EqualTo(TextAlignment.Left));
+        Assert.That(GetCellTextBox(bodyRow[2]).TextAlignment, Is.EqualTo(TextAlignment.Left), "separator 缺嘅第 3 欄默認 Left");
+        Assert.That(GetCellTextBox(bodyRow[2]).Text, Is.EqualTo("c"));
+    }
+
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void Render_Table_RaggedRow_FewerCellsThanHeader_Padded_NoThrow()
+    {
+        // Rows shorter than the header: short rows are padded with empty cells, so the grid stays rectangular.
+        const string md = @"
+| 頭1 | 頭2 | 頭3 | 頭4 |
+|-----|-----|-----|-----|
+| a | b |
+| c |
+";
+        var doc = MarkdownToFlowDocument.Render(md);
+        var grid = GetTableGrid(doc);
+
+        Assert.That(grid.ColumnDefinitions.Count, Is.EqualTo(4));
+        var row1 = GetRowCells(grid, 1);
+        Assert.That(GetCellTextBox(row1[2]).Text, Is.Empty);
+        Assert.That(GetCellTextBox(row1[3]).Text, Is.Empty);
+        var row2 = GetRowCells(grid, 2);
+        Assert.That(GetCellTextBox(row2[1]).Text, Is.Empty);
+        Assert.That(GetCellTextBox(row2[2]).Text, Is.Empty);
+        Assert.That(GetCellTextBox(row2[3]).Text, Is.Empty);
     }
 
     [Test]
@@ -167,7 +239,7 @@ int x = 1;
             Assert.That(child, Is.InstanceOf<FrameworkElement>(), "表內孩子必須係 Control 類別");
             if (child is Border border)
             {
-                Assert.That(border.Child, Is.InstanceOf<TextBlock>(), "儲存格 Border 內必須係 TextBlock,唔可以係 RichTextBox/FlowDocument 等");
+                Assert.That(border.Child, Is.InstanceOf<TextBox>(), "儲存格 Border 內必須係唯讀 TextBox（可選取/複製）,唔可以係 RichTextBox/FlowDocument 等");
                 Assert.That(border.Child, Is.Not.InstanceOf<Block>(), "唔准喺表內放內容元素");
                 Assert.That(border.Child, Is.Not.InstanceOf<Inline>());
             }
@@ -242,10 +314,10 @@ int x = 1;
         return list;
     }
 
-    private static TextBlock GetCellTextBlock(Border cell)
+    private static TextBox GetCellTextBox(Border cell)
     {
-        Assert.That(cell.Child, Is.InstanceOf<TextBlock>());
-        return (TextBlock)cell.Child;
+        Assert.That(cell.Child, Is.InstanceOf<TextBox>());
+        return (TextBox)cell.Child;
     }
 
     private static void AssertIsTableFree(FlowDocument doc)

@@ -7,6 +7,8 @@ A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClo
 | Area | What changed | Why |
 |---|---|---|
 | Markdown viewing | `.md` files render as formatted documents (headings, tables, code) with a per-document Browse/Edit toggle; tables get their own horizontal scrollbars | Read rendered Markdown without leaving Notepad; wide tables no longer stretch the window |
+| Markdown browse: selectable & copyable text | Table cells render as transparent read-only text boxes and the viewer's copy is routed through the non-blocking clipboard worker | Browse mode previously made table text impossible to select or copy, and copying ordinary text could freeze the UI ~0.5s |
+| Markdown table: ragged-row hardening | Column count = widest of header / separator / any body row; short rows pad, extra columns keep their content; alignments generated for the full width | A real-world Markdown file with an inconsistent table (rows with 2 vs 9 columns) crashed the renderer and made the whole document un-openable. Data must never be silently dropped |
 | File explorer sidebar | Open-folder, right-click menu (set as root / refresh / reveal), `FileSystemWatcher` auto-refresh, remembers last root | Quick navigation between notes in a folder |
 | Line numbers | Status-bar toggle; custom virtualized gutter (`GetRectFromCharacterIndex`); auto-widens with digit count; hidden in Markdown browse mode; persisted | Code editing; also fixes stock-gutter offset bugs on wrapped/long documents |
 | Clipboard: non-blocking copy | All clipboard writes go through a dedicated STA worker thread with bounded retries and liveness probing; WPF's built-in `Copy` command is routed through it too | Windows requires releasing clipboard ownership before a new write; a third-party clipboard consumer (sync tools, IME cloud clipboard) holding the chain froze the UI ~0.5s per copy. Now the UI never blocks on copy |
@@ -24,7 +26,7 @@ Prerequisites: .NET 8 SDK only.
 
 ```
 dotnet build NotePadClone.sln -c Release
-dotnet test NotePadClone.sln -c Release        # 12 unit tests
+dotnet test NotePadClone.sln -c Release        # 15 unit tests
 ```
 
 Run: `NotePadClone/bin/Release/net8.0-windows/NotePadClone.exe`

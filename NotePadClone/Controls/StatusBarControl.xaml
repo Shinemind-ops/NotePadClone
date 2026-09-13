@@ -60,7 +60,7 @@
             <TextBlock Style="{StaticResource Right}"
                        Text="{Binding Document.Metadata.NumberOfLines}" />
 
-            <!-- CC-107b: tight labels + vertical dividers. Rule: each label hugs its own toggle within 4px,
+            <!-- v1.4.2: tight labels + vertical dividers. Rule: each label hugs its own toggle within 4px,
                  and each toggle group is bracketed by 1px dividers — zero ownership ambiguity. -->
             <Border Width="1" Height="16" Margin="10 0 0 0" Opacity="0.35"
                     VerticalAlignment="Center"
@@ -86,7 +86,7 @@
                     Orientation="Horizontal"
                     VerticalAlignment="Center">
 
-            <!-- CC-107c: divider between the left group (dark mode) and right group (sidebar) across StackPanels -->
+            <!-- v1.4.2: divider between the left group (dark mode) and right group (sidebar) across StackPanels -->
             <Border Width="1" Height="16" Margin="0 0 0 0" Opacity="0.35"
                     VerticalAlignment="Center"
                     Background="{DynamicResource MaterialDesignBody}" />

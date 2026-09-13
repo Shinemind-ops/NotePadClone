@@ -69,7 +69,7 @@ namespace NotePadClone
         /// </summary>
         private void OnPreviewExecuted(object sender, ExecutedRoutedEventArgs e)
         {
-            // CC-107: eliminate the remaining clipboard-blocking sources — WPF's built-in TextBox copy (Ctrl+C / right-click copy)
+            // v1.4.2: eliminate the remaining clipboard-blocking sources — WPF's built-in TextBox copy (Ctrl+C / right-click copy)
             // also calls OpenClipboard synchronously on the UI thread; any local clipboard-chain tool grabbing the lock freezes us ~0.5s.
             // Intercept in PreviewExecuted (pipeline stage, before the TextBox class handler), same as Cut, and
             // route the write through ClipboardWriter (a persistent STA worker thread) so the UI thread returns immediately.
@@ -78,6 +78,16 @@ namespace NotePadClone
                 if (e.OriginalSource is TextBox copyBox && copyBox.SelectionLength > 0)
                 {
                     ClipboardWriter.WriteText(copyBox.SelectedText);
+                    e.Handled = true;
+                    return;
+                }
+
+                // v1.4.3: Markdown browse-mode body paragraphs/titles. WPF's built-in FlowDocumentScrollViewer
+                // copy calls Clipboard.SetDataObject synchronously on the UI thread — the same ~0.5s freeze
+                // v1.4.2 fixed for TextBox. Route the FlowDocument selection's plain text through ClipboardWriter instead.
+                if (e.OriginalSource is FlowDocumentScrollViewer viewer && !viewer.Selection.IsEmpty)
+                {
+                    ClipboardWriter.WriteText(viewer.Selection.Text);
                     e.Handled = true;
                 }
                 return;

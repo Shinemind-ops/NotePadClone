@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -20,7 +20,7 @@ namespace NotePadClone.Services;
 /// Not supported (acceptable): nested lists, nested quotes, setext headings, HTML tags, images.
 /// Tables (since v1.2.1): built as a WPF Grid hosted in a BlockUIContainer — WPF FlowDocument.Table
 /// triggers a native crash (FailFast) in the non-managed PtsHost (TableParaClient) during reflow/window resize,
-/// bypassing every managed safety net; so tables use Controls only (Grid/Border/TextBlock), never any in-table FlowDocument element.
+/// bypassing every managed safety net; so tables use Controls only (Grid/Border/readonly TextBox), never any in-table FlowDocument element.
 /// </summary>
 public static class MarkdownToFlowDocument
 {
@@ -301,9 +301,7 @@ public static class MarkdownToFlowDocument
         if (header.Count == 0)
             return -1;
 
-        // GFM alignment marks: each delimiter cell's `:` position decides the column alignment (--- left, ---: right, :---: center)
         var sepCells = SplitCells(lines[start + 1]);
-        var alignments = ParseAlignments(sepCells, header.Count);
 
         var body = new List<List<string>>();
         var i = start + 2; // Skip the delimiter row
@@ -314,9 +312,18 @@ public static class MarkdownToFlowDocument
             body.Add(SplitCells(lines[i]));
         }
 
+        // Ragged-table hardening: the total column count is the widest of header, separator and every body row.
+        // Rows with fewer cells are padded with empty cells (AddTableRow); rows with more cells widen the table
+        // (kept, not truncated — see DONE.md rationale). Alignments must be built for this full width, otherwise
+        // AddTableRow indexes alignments[c] past the end and throws IndexOutOfRange (seen in the wild with an inconsistent real-world table)..
         var columnCount = header.Count;
+        columnCount = Math.Max(columnCount, sepCells.Count);
         foreach (var row in body)
             columnCount = Math.Max(columnCount, row.Count);
+
+        // GFM alignment marks: each delimiter cell's `:` position decides the column alignment (--- left, ---: right, :---: center).
+        // ParseAlignments fills missing (or all-extra) columns with TextAlignment.Left.
+        var alignments = ParseAlignments(sepCells, columnCount);
 
         table = BuildTableBlock(header, body, columnCount, alignments);
         return i - 1;
@@ -510,7 +517,7 @@ public static class MarkdownToFlowDocument
     /// <summary>
     /// v1.2.1: build the visual table with a WPF Grid hosted in a BlockUIContainer (no more FlowDocument.Table —
     /// the latter triggers a non-managed PtsHost native crash (FailFast) during reflow/resize). Every element in the table is limited to
-    /// Controls (Border/Grid/TextBlock); no FlowDocument element may appear inside the BlockUIContainer.
+    /// Controls (Border/Grid/readonly TextBox); no FlowDocument element may appear inside the BlockUIContainer.
     /// Alignment (GFM `---:` right-aligns numeric columns), bold headers and grid lines are all done with Grid rows/columns + Borders.
     /// v1.4: per-table horizontal scrolling. Oversized tables showed only their left half, and a document-wide
     /// horizontal scrollbar was rejected by the owner — so each table wraps its own ScrollViewer (horizontal Auto, vertical Disabled):
@@ -653,12 +660,25 @@ public static class MarkdownToFlowDocument
                 BorderThickness = new Thickness(0, 0, 1, 1),
                 Background = isHeader ? CodeBackground : null,
                 Padding = new Thickness(8, 4, 8, 4),
-                Child = new TextBlock
+                // v1.4.3: cell text must be selectable + copyable in browse mode. A TextBlock has no text
+                // selection at all, so the FlowDocumentScrollViewer's TextEditor (which only drives FlowDocument
+                // content) can never select/copy it — the owner reported table text as completely un-copyable.
+                // A readonly TextBox is still a plain Control (no FlowDocument element → no PtsHost crash risk),
+                // but it carries native mouse selection + Ctrl+C; MainWindow's OnPreviewExecuted already intercepts
+                // TextBox copy and routes it through ClipboardWriter (non-blocking, plain text), same as edit mode.
+                Child = new TextBox
                 {
                     Text = cellText,
                     FontWeight = isHeader ? FontWeights.Bold : FontWeights.Normal,
                     TextAlignment = alignments[c],
                     TextWrapping = TextWrapping.NoWrap,
+                    IsReadOnly = true,
+                    IsReadOnlyCaretVisible = false,
+                    IsTabStop = false,
+                    FocusVisualStyle = null,
+                    BorderThickness = new Thickness(0),
+                    Background = Brushes.Transparent,
+                    Padding = new Thickness(0),
                 },
             };
             Grid.SetRow(cell, rowIndex);

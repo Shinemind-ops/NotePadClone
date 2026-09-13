@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -430,7 +430,7 @@ public class MainWindowVm : WindowVm
     public void OpenFileFromExplorer(string fullPath)
         => OpenFileFromPathCore(fullPath, reveal: true);
 
-    /// <summary>CC-106: a file passed via command line / right-click "Open with" is opened directly at startup, with no Explorer reveal.</summary>
+    /// <summary>v1.4: a file passed via command line / right-click "Open with" is opened directly at startup, with no Explorer reveal.</summary>
     public void OpenFileFromPathOnStartup(string fullPath)
     {
         OpenFileFromPathCore(fullPath, reveal: false);

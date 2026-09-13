@@ -38,7 +38,7 @@ namespace NotePadClone
             var mainWindow = _serviceProvider.GetService<MainWindow>() ?? throw new InvalidOperationException("Could not resolve MainWindow.");
             mainWindow.Show();
 
-            // CC-106: supports "Open with > NotePadClone mod" from Explorer and files passed on the command line.
+            // v1.4: supports "Open with > NotePadClone mod" from Explorer and files passed on the command line.
             // Explorer passes the full path of the clicked file in args; previously OnStartup ignored
             // e.Args and dropped everything, which is why it always opened "Untitled". Take the first arg that is an existing file path,
             // and after Loaded open it via the ViewModel's existing open-file flow (including already-open tab switching logic).

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -10,7 +10,7 @@ namespace NotePadClone.Services;
 /// <summary>
 /// Modded addition: safe clipboard writing.
 /// Local always-on clipboard-history/sync software makes Clipboard OpenClipboard block for a long
-/// time while contending for the lock (measured ~0.4s in v1.1; v1.4.2 CC-107: the owner hit 「複製路徑即沒有回應 0.5s」 (copy path → 0.5s unresponsive)).
+/// time while contending for the lock (measured ~0.4s in v1.1; v1.4.2: a user hit 「複製路徑即沒有回應 0.5s」 (copy path → 0.5s unresponsive)).
 /// Dispatching back to the UI thread (old approach) only postpones the block, it does not remove
 /// it — SetText itself still waits synchronously for the other side to confirm. Therefore the final design:
 ///  1. All writes are delegated to one resident STA worker thread; the UI thread never touches OpenClipboard;

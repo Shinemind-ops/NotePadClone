@@ -22,7 +22,7 @@ NotePadClone.sln
 │   │   └── SettingsService.cs    # persisted toggles (theme, line numbers, root folder)
 │   ├── Resources/                # window chrome, themes
 │   └── ValueConverters/
-└── NotePadCloneTests/            # xUnit, 12 tests (markdown render + settings)
+└── NotePadCloneTests/            # xUnit, 15 tests (markdown render + settings)
 ```
 
 ## Key flows
