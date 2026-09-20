@@ -47,15 +47,17 @@
             <MenuItem Command="{Binding ExitApplicationCommand}"
                       Header="結束(_X)" />
         </MenuItem>
-        <!-- Mod addition: View menu -->
+        <!-- The View menu keeps only two items — the checkable Show/Hide right sidebar (Ctrl+R)
+             plus "Default settings for new files..." (opens the defaults panel, persisted). The old word-wrap/path-bar toggles moved into the right sidebar. -->
         <MenuItem Header="檢視(_V)">
-            <MenuItem Header="自動換行(_W)"
+            <MenuItem Header="顯示/隱藏右側欄(_S)"
                       IsCheckable="True"
-                      IsChecked="{Binding WordWrapEnabled, Mode=TwoWay}" />
-
-            <MenuItem Header="顯示文件路徑列(_P)"
-                      IsCheckable="True"
-                      IsChecked="{Binding ShowPathBar, Mode=TwoWay}" />
+                      IsChecked="{Binding ShowRightSidebar, Mode=TwoWay}"
+                      InputGestureText="Ctrl+R"
+                      ToolTip="顯示 / 隱藏右側欄（深色模式等開關面板）" />
+            <MenuItem Command="{Binding DefaultSettingsCommand}"
+                      Header="新檔默認值設置(_D)…"
+                      ToolTip="設定新開視窗時各開關的默認 開/關" />
         </MenuItem>
     </Menu>
 </UserControl>

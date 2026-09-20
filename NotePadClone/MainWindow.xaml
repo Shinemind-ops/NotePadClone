@@ -26,6 +26,17 @@
         <valueConverter:IntToStringConverter x:Key="IntToStringConverter" />
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <valueConverter:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
+        <!-- Accent button style: in dark mode the DeepPurple border/icon is too dim (low contrast, hard
+             on the eyes), so use bright ice blue #4FC3F7 (high contrast on black); light mode keeps the
+             theme purple. Switches live with VM.IsDarkTheme. -->
+        <Style x:Key="AccentOutlinedButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                    <Setter Property="BorderBrush" Value="#4FC3F7" />
+                    <Setter Property="Foreground" Value="#4FC3F7" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Window.InputBindings>
@@ -60,14 +71,18 @@
         <KeyBinding Command="{Binding CloseWindowCommand}"
                     Key="W"
                     Modifiers="Control+Shift" />
+
+        <!-- Keyboard shortcut to toggle right sidebar visibility -->
+        <KeyBinding Command="{Binding ToggleRightSidebarCommand}"
+                    Key="R"
+                    Modifiers="Control" />
     </Window.InputBindings>
 
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />     <!-- Menu Bar Row -->
             <RowDefinition Height="Auto" />     <!-- File Path Bar Row (mod addition) -->
-            <RowDefinition Height="*" />        <!-- Text Editor Area Row -->
-            <RowDefinition Height="Auto" />     <!-- Status Bar Row -->
+            <RowDefinition Height="*" />        <!-- Editor Area + Left/Right Sidebar Row (the former row-4 status bar was removed) -->
         </Grid.RowDefinitions>
 
         <!--Menu Bar-->
@@ -79,13 +94,14 @@
                    Visibility="{Binding ShowPathBar, Converter={StaticResource BoolToVis}}">
 
             <Button DockPanel.Dock="Right"
-                    Content="複製"
+                    Content="{Binding PathBarActionButtonText}"
                     Height="Auto"
-                    Padding="8,0"
+                    Padding="10,2"
                     Margin="5,0,0,0"
-                    Command="{Binding CopyPathCommand}"
-                    ToolTip="複製檔案路徑到剪貼簿"
-                    Style="{StaticResource MaterialDesignToolButton}" />
+                    Command="{Binding PathBarActionCommand}"
+                    ToolTip="{Binding PathBarActionButtonText}"
+                    Style="{StaticResource AccentOutlinedButton}"
+                    AutomationProperties.AutomationId="PathBarActionButton" />
 
             <TextBlock DockPanel.Dock="Left"
                        Text="路徑:"
@@ -93,18 +109,26 @@
                        Margin="0,0,6,0"
                        Opacity="0.7" />
 
-            <TextBox IsReadOnly="True"
+            <TextBox IsReadOnly="{Binding IsPathBarReadOnly}"
                      BorderThickness="0"
                      Background="Transparent"
                      VerticalAlignment="Center"
-                     Text="{Binding SelectedDocument.Metadata.FilePath, TargetNullValue='(未命名 — 尚未儲存)'}" />
+                     materialDesign:HintAssist.Hint="{Binding PathBarHint}"
+                     Text="{Binding PathBarText, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.AutomationId="PathBarTextBox">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter"
+                                    Command="{Binding PathBarActionCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
         </DockPanel>
 
-        <!-- v1.2 mod: left file-tree sidebar + editor area -->
+        <!-- v1.2 mod: left file-tree sidebar + editor area; + right sidebar (relocated bottom status-bar toggles) -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="220" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="RightSidebarColumn" Width="200" />
             </Grid.ColumnDefinitions>
 
             <!-- Sidebar: when hidden Visible=Collapsed (content size becomes 0), and code-behind also sets the column width to 0,
@@ -145,12 +169,19 @@
                               Background="Transparent"
                               BorderThickness="0"
                               Padding="2"
+                              Foreground="{DynamicResource MaterialDesignBody}"
                               VirtualizingStackPanel.IsVirtualizing="True"
                               VirtualizingStackPanel.VirtualizationMode="Recycling"
                               SelectedItemChanged="OnExplorerTreeSelectedItemChanged">
 
                         <TreeView.ItemContainerStyle>
                             <Style TargetType="TreeViewItem">
+                                <!-- MaterialDesign does not theme TreeView, so the default Aero2 TreeViewItem style uses
+                                     SystemColors.ControlTextBrush (black under a light system theme), which overrides the
+                                     window's inherited foreground and makes dark background + black text unreadable. Use the
+                                     theme resource (MaterialDesignBody) as the foreground so it follows light/dark automatically. -->
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource MaterialDesignBody}" />
                                 <Setter Property="IsExpanded"
                                         Value="{Binding IsExpanded, Mode=TwoWay}" />
                                 <!-- v1.2.1 StackOverflow fix: IsSelected must be OneWay only.
@@ -223,7 +254,16 @@
                           DragCompleted="OnExplorerSplitterDragCompleted" />
 
             <!-- Text Editor Area -->
-            <TabControl Grid.Column="1"
+            <!-- Fix: splitting the tab strip into two columns (tabs * / [+] Auto) made the [+] column span the
+                 full window height, wasting a full-height horizontal strip. Instead overlay them: [+] shares
+                 the same Grid cell as the TabControl and floats, top-right aligned, over the empty space at
+                 the right end of the tab strip — zero layout cost, and the tab area fills the full width again.
+                 Panel.ZIndex=1 puts [+] above the TabControl so it stays clickable; when the tab row is full the
+                 last tab runs under [+], but the strip scrolls horizontally so real overlap is rare.
+                 The TabControl ControlTemplate is untouched (MaterialDesign theme preserved); the height is synced
+                 in code-behind to the measured TabItem height rather than hard-coded (fits the tab strip at any theme/DPI). -->
+            <TabControl x:Name="EditorTabControl"
+                        Grid.Column="1"
                         ItemsSource="{Binding Documents}"
                         SelectedItem="{Binding SelectedDocument}"
                         HorizontalContentAlignment="Left"
@@ -255,9 +295,10 @@
                 <TabControl.ContentTemplate>
                     <DataTemplate>
                         <!-- v1.2 mod: editor (TextBox) and Markdown browse view (FlowDocumentScrollViewer) stacked,
-                             the document's IsBrowseMode decides which one shows; the hidden one is excluded from layout, zero content loss.
+                             IsPreviewMode (browse mode + MD) decides which one shows; the hidden one is excluded from layout, zero content loss.
+                             For non-MD browse state IsPreviewMode=false — the editor shows as usual, only the TextBox becomes IsReadOnly (read-only in appearance, not rendered).
                              v1.3 mod: line-number gutter on the left (separate Grid column, horizontal scroll doesn't drag it away;
-                             auto-hidden in browse mode). -->
+                             auto-hidden in MD browse preview). -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -272,8 +313,9 @@
                                         <Setter Property="Visibility"
                                                 Value="{Binding ShowLineNumbers, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVis}}" />
                                         <Style.Triggers>
-                                            <!-- v1.3: auto-hidden in MD browse mode, auto-restored when switching back to edit mode -->
-                                            <DataTrigger Binding="{Binding IsBrowseMode}"
+                                            <!-- v1.3: auto-hidden in MD browse preview (IsPreviewMode), auto-restored when switching back to edit mode.
+                                                 In non-MD browse state the line numbers are not hidden — the appearance is identical to edit mode. -->
+                                            <DataTrigger Binding="{Binding IsPreviewMode}"
                                                          Value="True">
                                                 <Setter Property="Visibility"
                                                         Value="Collapsed" />
@@ -294,25 +336,74 @@
                                      Padding="15"
                                      Background="{StaticResource MaterialDesignDarkSeparatorBackground}"
                                      Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
-                                     Visibility="{Binding IsBrowseMode, Converter={StaticResource InverseBoolToVis}}" />
+                                     IsReadOnly="{Binding IsReadOnly}"
+                                     Visibility="{Binding IsPreviewMode, Converter={StaticResource InverseBoolToVis}}" />
 
                             <FlowDocumentScrollViewer Grid.Column="1"
-                                                      Visibility="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
+                                                      Visibility="{Binding IsPreviewMode, Converter={StaticResource BoolToVis}}"
                                                       Document="{Binding PreviewDocument}"
                                                       IsToolBarVisible="False"
                                                       VerticalScrollBarVisibility="Auto"
                                                       HorizontalScrollBarVisibility="Auto"
                                                       Background="{StaticResource MaterialDesignDarkSeparatorBackground}" />
+
+                            <!-- Render progress bar — when a large file switches to browse mode it runs 0→100 then auto-hides (styled like the right sidebar: MaterialDesign thin bar + theme color) -->
+                            <ProgressBar Grid.Column="1"
+                                         Height="3"
+                                         VerticalAlignment="Top"
+                                         Maximum="1"
+                                         Value="{Binding RenderProgress, Mode=OneWay}"
+                                         Visibility="{Binding IsRenderBusy, Converter={StaticResource BoolToVis}}"
+                                         IsHitTestVisible="False"
+                                         AutomationProperties.Name="渲染進度"
+                                         AutomationProperties.AutomationId="RenderProgressBar"
+                                         Style="{StaticResource MaterialDesignLinearProgressBar}" />
                         </Grid>
                     </DataTemplate>
                 </TabControl.ContentTemplate>
             </TabControl>
-        </Grid>
 
-        <!--Status Bar-->
-        <controls:StatusBarControl Grid.Row="3"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Center"
-                                   Margin="5" />
+            <!-- [+] — overlaid on the right end of the tab strip (same Grid cell as the TabControl, no longer
+                 its own column, so the tab area's right edge meets the window's right edge). Opens one new blank
+                 tab in this window (reuses OpenNewTabCommand; no new window, no duplicated new-tab logic).
+                 HorizontalAlignment=Right + VerticalAlignment=Top pins it to the tab-strip row; the height is
+                 synced in code-behind to the measured TabItem height, and MinWidth + Padding (instead of a fixed
+                 Width) keeps the content from clipping at any font scale/DPI. -->
+            <Button x:Name="AddTabButton"
+                    Grid.Column="1"
+                    Panel.ZIndex="1"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    MinWidth="32"
+                    Padding="4,2"
+                    Margin="2,6,4,6"
+                    Command="{Binding OpenNewTabCommand}"
+                    ToolTip="開新分頁 (Ctrl+N)"
+                    Style="{StaticResource AccentOutlinedButton}"
+                    AutomationProperties.AutomationId="AddTabButton"
+                    AutomationProperties.Name="開新分頁">
+                <materialDesign:PackIcon Kind="Plus"
+                                         Width="16"
+                                         Height="16"
+                                         VerticalAlignment="Center"
+                                         HorizontalAlignment="Center" />
+            </Button>
+
+            <!-- right-sidebar splitter — same pattern as the ExplorerSplitter,
+                 drag to resize the right sidebar. Hidden (column width = 0) when ShowRightSidebar is off. -->
+            <GridSplitter x:Name="RightSidebarSplitter"
+                          Grid.Column="2"
+                          Width="5"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Stretch"
+                          Background="Transparent"
+                          ResizeBehavior="PreviousAndNext"
+                          Visibility="{Binding ShowRightSidebar, Converter={StaticResource BoolToVis}}"
+                          DragCompleted="OnRightSidebarSplitterDragCompleted" />
+
+            <!-- right sidebar — relocated status-bar switches, docked right, width-draggable -->
+            <controls:RightSidebarControl Grid.Column="2"
+                                          Visibility="{Binding ShowRightSidebar, Converter={StaticResource BoolToVis}}" />
+        </Grid>
     </Grid>
 </Window>

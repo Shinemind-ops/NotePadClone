@@ -1,2 +1,6 @@
 bin/
 obj/
+*.json
+_*.sh
+_*.py
+DONE-CC128.md

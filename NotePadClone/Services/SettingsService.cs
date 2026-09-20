@@ -41,17 +41,67 @@ public sealed class SettingsService
         }
     }
 
-    /// <summary>v1.3: line-number display toggle. Default (never set) = off.</summary>
+    /// <summary>v1.3: line-number display toggle. The persisted value is now the
+    /// "new-window default"; runtime toggles in a window no longer write here.</summary>
     public bool ShowLineNumbers
     {
-        get => _values.TryGetValue("ShowLineNumbers", out var v)
-            && bool.TryParse(v, out var b)
-            && b;
-        set
-        {
-            _values["ShowLineNumbers"] = value ? "true" : "false";
-            Save();
-        }
+        get => GetBool("ShowLineNumbers", false);
+        set => SetBool("ShowLineNumbers", value);
+    }
+
+    // ===== Per-switch default state for NEW windows.
+    // "Current state" (each window) and "new-window default state" are two separate value sets;
+    // these are the persisted defaults, written ONLY by the "new-document defaults" panel. =====
+
+    /// <summary>New-window default theme; true = dark (matches the app's original default).</summary>
+    public bool DefaultDarkTheme
+    {
+        get => GetBool("DefaultDarkTheme", true);
+        set => SetBool("DefaultDarkTheme", value);
+    }
+
+    /// <summary>New-window default for the left file-tree sidebar.</summary>
+    public bool DefaultShowSidePanel
+    {
+        get => GetBool("DefaultShowSidePanel", true);
+        set => SetBool("DefaultShowSidePanel", value);
+    }
+
+    /// <summary>New-window default for Markdown browse mode (browse / edit); only applies to .md/.markdown docs.</summary>
+    public bool DefaultBrowseMode
+    {
+        get => GetBool("DefaultBrowseMode", false);
+        set => SetBool("DefaultBrowseMode", value);
+    }
+
+    /// <summary>New-window default for auto-wrap.</summary>
+    public bool DefaultWordWrap
+    {
+        get => GetBool("DefaultWordWrap", true);
+        set => SetBool("DefaultWordWrap", value);
+    }
+
+    /// <summary>New-window default for the top file-path bar.</summary>
+    public bool DefaultShowPathBar
+    {
+        get => GetBool("DefaultShowPathBar", false);
+        set => SetBool("DefaultShowPathBar", value);
+    }
+
+    /// <summary>New-window default for the right sidebar itself.</summary>
+    public bool DefaultShowRightSidebar
+    {
+        get => GetBool("DefaultShowRightSidebar", true);
+        set => SetBool("DefaultShowRightSidebar", value);
+    }
+
+    private bool GetBool(string key, bool fallback)
+        => _values.TryGetValue(key, out var v) && bool.TryParse(v, out var b) ? b : fallback;
+
+    private void SetBool(string key, bool value)
+    {
+        _values[key] = value ? "true" : "false";
+        Save();
     }
 
     private static Dictionary<string, string?> Load(string settingsPath)
