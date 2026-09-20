@@ -1,6 +1,6 @@
-﻿# NotePadClone — Traditional-Chinese Enhanced Fork
+﻿# NotePadClone — English Edition
 
-A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClone) — the modern Windows-11-style Notepad reimagining — taken further for daily professional use: rendered Markdown viewing, a file-explorer sidebar, line numbers, a fully localized Traditional-Chinese UI, and a set of real-world reliability fixes (most notably: **copying never freezes the UI**, even when third-party clipboard software stalls the Windows clipboard chain).
+A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClone) — the modern Windows-11-style Notepad reimagining — taken further for daily professional use: rendered Markdown viewing, a file-explorer sidebar, line numbers, an English UI (see the `main` branch for the Traditional-Chinese edition), and a set of real-world reliability fixes (most notably: **copying never freezes the UI**, even when third-party clipboard software stalls the Windows clipboard chain).
 
 ## Modifications in this fork
 
@@ -17,7 +17,6 @@ A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClo
 | Unsaved-changes prompt | Dialog before closing a dirty document; untitled+empty windows close silently | No silent data loss, no nagging |
 | Word wrap & path bar | Menu options; path bar with one-click copy of the full path | Daily QoL |
 | Status-bar toggle groups | Four toggles (dark / sidebar / browse / line numbers), each label hugging its own switch (4px) with 1px theme-colored dividers between groups | Proximity ambiguity: it was unclear which label belonged to which switch |
-| Traditional-Chinese UI | Menus, dialogs, tooltips fully localized | Primary users are TC-Chinese readers |
 | New-tab button | A visible [+] button on the tab strip creates a new tab; middle-click still works as before | Discoverability: many users never learn the middle-click gesture |
 | Path-bar Enter navigation | Typing a path into the location bar and pressing Enter opens that file; a [Go] button mirrors the gesture | Keyboard-first workflow, no mouse detour |
 | Dark-mode accent contrast | Night-mode accent switched to ice-blue (#4FC3F7); day-mode purple kept | Purple-on-dark failed legibility for daily use; blue reads cleanly on dark backgrounds |
@@ -33,6 +32,12 @@ dotnet test NotePadClone.sln -c Release        # 47 unit tests
 ```
 
 Run: `NotePadClone/bin/Release/net8.0-windows/NotePadClone.exe`
+
+## Editions
+
+- **Traditional Chinese** (this branch, `main`) — full TC-Chinese UI.
+- **English** — see branch [`english-edition`](/Shinemind-ops/NotePadClone/tree/english-edition), same v1.6.2 feature set with an English UI.
+  Prebuilt binaries for both editions are on the [Releases page](/Shinemind-ops/NotePadClone/releases).
 
 ## Documentation
 
