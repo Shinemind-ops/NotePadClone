@@ -34,6 +34,12 @@ dotnet test NotePadClone.sln -c Release        # 47 unit tests
 
 Run: `NotePadClone/bin/Release/net8.0-windows/NotePadClone.exe`
 
+## Editions
+
+- **Traditional Chinese** (this branch, `main`) — full TC-Chinese UI.
+- **English** — see branch [`english-edition`](/Shinemind-ops/NotePadClone/tree/english-edition), same v1.6.2 feature set with an English UI.
+  Prebuilt binaries for both editions are on the [Releases page](/Shinemind-ops/NotePadClone/releases).
+
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — project layout and key flows
