@@ -217,7 +217,7 @@ public class MainWindowVmTests
         // After a successful load the path bar behaves as before: unnamed input cleared; named -> show the real path and the button becomes "Copy"
         Assert.That(_vm.PathBarText, Is.EqualTo(path));
         Assert.That(_vm.IsPathBarReadOnly, Is.True);
-        Assert.That(_vm.PathBarActionButtonText, Is.EqualTo("複製"));
+        Assert.That(_vm.PathBarActionButtonText, Is.EqualTo("Copy"));
         Assert.That(_vm.PathBarHint, Is.Null);
     }
 
@@ -348,18 +348,18 @@ public class MainWindowVmTests
         _vm.PathBarText = string.Empty;
         _vm.NavigateToPath();
         Assert.That(_errors.Count, Is.EqualTo(1));
-        Assert.That(_errors[^1], Does.Contain("請先輸入"), "空輸入要有提示");
+        Assert.That(_errors[^1], Does.Contain("Type the path"), "空輸入要有提示");
 
         var missing = Path.Combine(_dir, "冇呢個檔.txt");
         _vm.PathBarText = missing;
         _vm.NavigateToPath();
         Assert.That(_errors.Count, Is.EqualTo(2));
-        Assert.That(_errors[^1], Does.Contain("找不到檔案"), "唔存在嘅路徑要有提示");
+        Assert.That(_errors[^1], Does.Contain("File not found"), "唔存在嘅路徑要有提示");
 
         _vm.PathBarText = _dir; // an existing directory
         _vm.NavigateToPath();
         Assert.That(_errors.Count, Is.EqualTo(3));
-        Assert.That(_errors[^1], Does.Contain("是一個資料夾"), "資料夾要有專屬提示");
+        Assert.That(_errors[^1], Does.Contain("is a folder"), "資料夾要有專屬提示");
 
         Assert.That(_vm.Documents.Count, Is.EqualTo(1), "三次失敗都唔准改動分頁");
         Assert.That(_vm.Documents.Contains(blank), Is.True, "原本嘅未命名分頁要原封不動");

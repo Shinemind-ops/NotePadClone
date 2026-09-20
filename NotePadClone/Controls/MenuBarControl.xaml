@@ -1,63 +1,86 @@
-﻿<UserControl x:Class="NotePadClone.Controls.MenuBarControl"
+<UserControl x:Class="NotePadClone.Controls.MenuBarControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:NotePadClone.Controls"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
-             mc:Ignorable="d" 
+             mc:Ignorable="d"
              d:DesignHeight="25" d:DesignWidth="800">
-    
+
+    <!-- Tooltips are wrapped and width-capped — they are markedly longer than the menu labels
+         and an unwrapped tooltip would run off-screen. -->
+    <UserControl.Resources>
+        <Style x:Key="WrappedMenuToolTip" TargetType="{x:Type ToolTip}">
+            <Setter Property="MaxWidth" Value="360" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="336" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
     <Menu materialDesign:MenuAssist.TopLevelMenuItemHeight="25">
-        <MenuItem Header="檔案(_F)">
+        <MenuItem Header="_File">
             <MenuItem Command="{Binding OpenNewTabCommand}"
-                      Header="新分頁(_N)"
+                      Header="_New Tab"
                       InputGestureText="Ctrl+N" />
 
             <MenuItem Command="{Binding OpenNewWindowCommand}"
-                      Header="新視窗(_W)"
+                      Header="New _Window"
                       InputGestureText="Ctrl+Shift+N" />
 
             <MenuItem Command="{Binding OpenDocumentCommand}"
-                      Header="開啟(_O)"
+                      Header="_Open…"
                       InputGestureText="Ctrl+O" />
 
             <MenuItem Command="{Binding SaveDocumentCommand}"
-                      Header="儲存(_S)"
+                      Header="_Save"
                       InputGestureText="Ctrl+S" />
 
             <MenuItem Command="{Binding SaveDocumentAsCommand}"
-                      Header="另存新檔(_A)"
+                      Header="Save _As…"
                       InputGestureText="Ctrl+Shift+S" />
 
             <MenuItem Command="{Binding SaveOpenDocumentsCommand}"
-                      Header="全部儲存(_L)"
+                      Header="Save A_ll"
                       InputGestureText="Ctrl+Alt+S" />
 
             <Separator />
 
             <MenuItem Command="{Binding CloseTabCommand}"
-                      Header="關閉分頁(_C)"
+                      Header="_Close Tab"
                       InputGestureText="Ctrl+W" />
 
             <MenuItem Command="{Binding CloseWindowCommand}"
-                      Header="關閉視窗(_E)"
+                      Header="Clos_e Window"
                       InputGestureText="Ctrl+Shift+W" />
 
             <MenuItem Command="{Binding ExitApplicationCommand}"
-                      Header="結束(_X)" />
+                      Header="E_xit" />
         </MenuItem>
         <!-- The View menu keeps only two items — the checkable Show/Hide right sidebar (Ctrl+R)
              plus "Default settings for new files..." (opens the defaults panel, persisted). The old word-wrap/path-bar toggles moved into the right sidebar. -->
-        <MenuItem Header="檢視(_V)">
-            <MenuItem Header="顯示/隱藏右側欄(_S)"
+        <MenuItem Header="_View">
+            <MenuItem Header="Show/Hide _Right Sidebar"
                       IsCheckable="True"
                       IsChecked="{Binding ShowRightSidebar, Mode=TwoWay}"
-                      InputGestureText="Ctrl+R"
-                      ToolTip="顯示 / 隱藏右側欄（深色模式等開關面板）" />
+                      InputGestureText="Ctrl+R">
+                <MenuItem.ToolTip>
+                    <ToolTip Style="{StaticResource WrappedMenuToolTip}"
+                             Content="Show / hide the right sidebar (the dark-mode and other toggle panel)." />
+                </MenuItem.ToolTip>
+            </MenuItem>
             <MenuItem Command="{Binding DefaultSettingsCommand}"
-                      Header="新檔默認值設置(_D)…"
-                      ToolTip="設定新開視窗時各開關的默認 開/關" />
+                      Header="New Document _Defaults…">
+                <MenuItem.ToolTip>
+                    <ToolTip Style="{StaticResource WrappedMenuToolTip}"
+                             Content="Set the default on/off state of each toggle for newly opened windows." />
+                </MenuItem.ToolTip>
+            </MenuItem>
         </MenuItem>
     </Menu>
 </UserControl>

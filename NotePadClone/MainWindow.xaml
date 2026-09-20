@@ -10,7 +10,7 @@
         xmlns:valueConverter="clr-namespace:NotePadClone.ValueConverters"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=viewModels:MainWindowVm, IsDesignTimeCreatable=False}"
-        Title="記事本"
+        Title="NotePad (Mod)"
         Height="450"
         Width="800"
         TextElement.Foreground="{DynamicResource MaterialDesignBody}"
@@ -104,7 +104,7 @@
                     AutomationProperties.AutomationId="PathBarActionButton" />
 
             <TextBlock DockPanel.Dock="Left"
-                       Text="路徑:"
+                       Text="Path:"
                        VerticalAlignment="Center"
                        Margin="0,0,6,0"
                        Opacity="0.7" />
@@ -146,13 +146,13 @@
                             Background="{StaticResource MaterialDesignDarkSeparatorBackground}">
                         <DockPanel>
                             <Button DockPanel.Dock="Right"
-                                    Content="開啟資料夾…"
+                                    Content="Open Folder…"
                                     Command="{Binding OpenFolderCommand}"
                                     Height="Auto"
                                     Padding="6,1"
                                     Margin="6,0,0,0"
                                     FontSize="11"
-                                    ToolTip="手動指定文件列表的根資料夾"
+                                    ToolTip="Manually set the root folder for the file list."
                                     Style="{StaticResource MaterialDesignToolButton}" />
 
                             <TextBlock Text="{Binding ExplorerRootPath}"
@@ -207,14 +207,14 @@
                                 <StackPanel Orientation="Horizontal">
                                     <StackPanel.ContextMenu>
                                         <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                            <MenuItem Header="重新整理"
+                                            <MenuItem Header="Refresh"
                                                       Click="OnExplorerRefreshClick" />
-                                            <MenuItem Header="在檔案總管中開啟"
+                                            <MenuItem Header="Open in File Explorer"
                                                       Click="OnExplorerOpenInExplorerClick" />
-                                            <MenuItem Header="設為根目錄"
+                                            <MenuItem Header="Set as Root Folder"
                                                       Click="OnExplorerSetRootClick"
                                                       Visibility="{Binding IsDirectory, Converter={StaticResource BoolToVis}}" />
-                                            <MenuItem Header="刪除"
+                                            <MenuItem Header="Delete"
                                                       Click="OnExplorerDeleteClick"
                                                       Visibility="{Binding IsDirectory, Converter={StaticResource InverseBoolToVis}}" />
                                         </ContextMenu>
@@ -355,7 +355,7 @@
                                          Value="{Binding RenderProgress, Mode=OneWay}"
                                          Visibility="{Binding IsRenderBusy, Converter={StaticResource BoolToVis}}"
                                          IsHitTestVisible="False"
-                                         AutomationProperties.Name="渲染進度"
+                                         AutomationProperties.Name="Render progress"
                                          AutomationProperties.AutomationId="RenderProgressBar"
                                          Style="{StaticResource MaterialDesignLinearProgressBar}" />
                         </Grid>
@@ -378,10 +378,10 @@
                     Padding="4,2"
                     Margin="2,6,4,6"
                     Command="{Binding OpenNewTabCommand}"
-                    ToolTip="開新分頁 (Ctrl+N)"
+                    ToolTip="New tab (Ctrl+N)"
                     Style="{StaticResource AccentOutlinedButton}"
                     AutomationProperties.AutomationId="AddTabButton"
-                    AutomationProperties.Name="開新分頁">
+                    AutomationProperties.Name="New tab">
                 <materialDesign:PackIcon Kind="Plus"
                                          Width="16"
                                          Height="16"

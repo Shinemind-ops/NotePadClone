@@ -640,7 +640,7 @@ namespace NotePadClone
             // v1.2.1: "Open Folder..." uses the .NET 8 native folder picker.
             _viewModel.OpenFolderDialogHandler = () =>
             {
-                var dialog = new OpenFolderDialog { Title = "選擇文件列表根資料夾" };
+                var dialog = new OpenFolderDialog { Title = "Choose the file list root folder" };
                 return dialog.ShowDialog() == true && Directory.Exists(dialog.FolderName)
                     ? dialog.FolderName
                     : null;
@@ -766,8 +766,8 @@ namespace NotePadClone
 
             var name = item.Name;
             var result = MessageBox.Show(
-                $"確定要刪除「{name}」嗎？\n\n此檔案會移到資源回收筒。",
-                "記事本",
+                $"Delete \"{name}\"?\n\nThe file will be moved to the Recycle Bin.",
+                "NotePad (Mod)",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 MessageBoxResult.No);
@@ -785,7 +785,7 @@ namespace NotePadClone
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"刪除失敗：\n{ex.Message}", "記事本", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Delete failed:\n{ex.Message}", "NotePad (Mod)", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

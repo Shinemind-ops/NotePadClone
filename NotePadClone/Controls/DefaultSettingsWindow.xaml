@@ -5,7 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         mc:Ignorable="d"
-        Title="新檔默認值設置"
+        Title="New Document Defaults"
         Height="520"
         Width="420"
         WindowStartupLocation="CenterOwner"
@@ -30,6 +30,15 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
+        <!-- the toggle column is pinned (not Auto) so all rows share one label baseline,
+             whatever width the MaterialDesign switch template happens to take. -->
+        <Style x:Key="DialogToggleSwitch"
+               TargetType="{x:Type ToggleButton}"
+               BasedOn="{StaticResource {x:Type ToggleButton}}">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <Style x:Key="DialogRowDivider"
                TargetType="{x:Type Border}">
             <Setter Property="Height" Value="1" />
@@ -41,25 +50,31 @@
 
     <DockPanel Margin="20">
         <TextBlock DockPanel.Dock="Top"
-                   Text="新開一個魔改記事本視窗時，以下開關預設："
+                   Text="When a new NotePad (Mod) window opens, these toggles default to:"
                    FontSize="13"
                    Foreground="{DynamicResource MaterialDesignBody}"
                    Opacity="0.8"
                    Margin="0,0,0,14"
                    TextWrapping="Wrap" />
 
+        <!-- MinWidth instead of a fixed Width — "Cancel"/"OK" were fine at 90px, but a fixed
+             width clipped longer labels in other localizations. -->
         <StackPanel DockPanel.Dock="Bottom"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,16,0,0">
-            <Button Content="取消"
-                    Width="90"
+            <Button Content="Cancel"
+                    MinWidth="90"
+                    Padding="12,0"
+                    Height="32"
                     Margin="0,0,10,0"
                     IsCancel="True"
                     Click="OnCancelClick"
                     Style="{StaticResource MaterialDesignFlatButton}" />
-            <Button Content="確定"
-                    Width="90"
+            <Button Content="OK"
+                    MinWidth="90"
+                    Padding="12,0"
+                    Height="32"
                     IsDefault="True"
                     Click="OnOkClick"
                     Style="{StaticResource MaterialDesignRaisedButton}" />
@@ -69,73 +84,122 @@
                       HorizontalScrollBarVisibility="Disabled">
             <StackPanel Orientation="Vertical">
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="DarkThemeToggle"
-                                  AutomationProperties.Name="默認深色模式開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="深色模式" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="DarkThemeToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default dark mode toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Dark mode" />
+                </Grid>
 
                 <Border Style="{StaticResource DialogRowDivider}" />
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="SidePanelToggle"
-                                  AutomationProperties.Name="默認側欄開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="側欄" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="SidePanelToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default left sidebar toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Left sidebar" />
+                </Grid>
 
                 <Border Style="{StaticResource DialogRowDivider}" />
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="BrowseToggle"
-                                  AutomationProperties.Name="默認瀏覽模式開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="瀏覽 / 編輯" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="BrowseToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default browse/edit mode toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Browse / Edit" />
+                </Grid>
 
                 <Border Style="{StaticResource DialogRowDivider}" />
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="LineNumbersToggle"
-                                  AutomationProperties.Name="默認行號開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="行號" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="LineNumbersToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default line numbers toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Line numbers" />
+                </Grid>
 
                 <Border Style="{StaticResource DialogRowDivider}" />
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="WordWrapToggle"
-                                  AutomationProperties.Name="默認自動換行開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="自動換行" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="WordWrapToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default word wrap toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Word wrap" />
+                </Grid>
 
                 <Border Style="{StaticResource DialogRowDivider}" />
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="PathBarToggle"
-                                  AutomationProperties.Name="默認顯示文件路徑列開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="顯示文件路徑列" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="PathBarToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default file path bar toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Show file path bar" />
+                </Grid>
 
                 <Border Style="{StaticResource DialogRowDivider}" />
 
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="RightSidebarToggle"
-                                  AutomationProperties.Name="默認右側欄開關" />
-                    <TextBlock Style="{StaticResource DialogToggleLabel}"
-                               Margin="4,0,0,0"
-                               Text="右側欄" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton Grid.Column="0"
+                                  x:Name="RightSidebarToggle"
+                                  Style="{StaticResource DialogToggleSwitch}"
+                                  AutomationProperties.Name="Default right sidebar toggle" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource DialogToggleLabel}"
+                               TextWrapping="Wrap"
+                               Text="Right sidebar" />
+                </Grid>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

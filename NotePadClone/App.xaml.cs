@@ -98,8 +98,8 @@ namespace NotePadClone
             try
             {
                 MessageBox.Show(
-                    $"發生未處理的錯誤，程式不會關閉：\n\n{e.Exception.Message}\n\n錯誤記錄已寫入：\n{ErrorLogPath}",
-                    "記事本",
+                    $"An unhandled error occurred. The app will keep running:\n\n{e.Exception.Message}\n\nThe error log has been written to:\n{ErrorLogPath}",
+                    "NotePad (Mod)",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }

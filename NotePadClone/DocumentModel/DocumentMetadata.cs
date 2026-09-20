@@ -16,7 +16,7 @@ namespace NotePadClone.DocumentModel;
 /// </summary>
 public class DocumentMetadata : ObservableObject
 {
-    private const string TitleUntitled = "未命名";
+    private const string TitleUntitled = "Untitled";
     private const string visibleCharactersRegexStr = @"[^\p{Cc}^\p{Cn}^\p{Cs}]";
 
     public string? _filePath;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -25,7 +25,9 @@ namespace NotePadClone.ViewModels;
 /// </summary>
 public class MainWindowVm : WindowVm
 {
-    
+    /// <summary>Single source of truth for the message-box caption.</summary>
+    private const string AppTitle = "NotePad (Mod)";
+
     private readonly IDocumentService _documentService;
     private readonly SettingsService _settingsService = null!; // DI assigns in the constructor; WPF dual-compile falsely reports CS8618, so an initializer avoids the landmine
     private IDocument _selectedDocument;
@@ -156,10 +158,10 @@ public class MainWindowVm : WindowVm
     public bool IsPathBarReadOnly => IsDocumentNamed;
 
     /// <summary>Input hint text for an unnamed document (replaces the former "(Untitled — not saved)" display).</summary>
-    public string? PathBarHint => IsDocumentNamed ? null : "(未命名 — 尚未儲存)";
+    public string? PathBarHint => IsDocumentNamed ? null : "(Untitled — not saved yet)";
 
     /// <summary>Path bar right-end button text — unnamed → "Go"; named → "Copy".</summary>
-    public string PathBarActionButtonText => IsDocumentNamed ? "複製" : "前往";
+    public string PathBarActionButtonText => IsDocumentNamed ? "Copy" : "Go";
 
     public DelegateCommand PathBarActionCommand { get; }
 
@@ -640,19 +642,19 @@ public class MainWindowVm : WindowVm
         var raw = PathBarText?.Trim().Trim('"', '\'') ?? string.Empty;
         if (string.IsNullOrEmpty(raw))
         {
-            ShowNavigateError("請先輸入要前往的檔案路徑。");
+            ShowNavigateError("Type the path of the file you want to go to first.");
             return;
         }
 
         if (Directory.Exists(raw))
         {
-            ShowNavigateError($"「{raw}」是一個資料夾，不是檔案。\n\n請輸入完整的檔案路徑（含副檔名）。");
+            ShowNavigateError($"\"{raw}\" is a folder, not a file.\n\nEnter a full file path (including the extension).");
             return;
         }
 
         if (!File.Exists(raw))
         {
-            ShowNavigateError($"找不到檔案：\n{raw}");
+            ShowNavigateError($"File not found:\n{raw}");
             return;
         }
 
@@ -666,7 +668,7 @@ public class MainWindowVm : WindowVm
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            ShowNavigateError($"無法讀取檔案（可能沒有權限）：\n{raw}\n\n{ex.Message}");
+            ShowNavigateError($"Could not read the file (permission denied?):\n{raw}\n\n{ex.Message}");
         }
     }
 
@@ -681,7 +683,7 @@ public class MainWindowVm : WindowVm
             NavigateErrorSink(message);
             return;
         }
-        MessageBox.Show(message, "記事本", MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBox.Show(message, "NotePad (Mod)", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     /// <summary>After a document gains a path (Save As) or the tab changes, refresh the path bar trio — text, read-only, button text.</summary>
@@ -742,8 +744,8 @@ public class MainWindowVm : WindowVm
 
         var name = string.IsNullOrEmpty(document.Metadata.FilePath) ? document.Metadata.Title : Path.GetFileName(document.Metadata.FilePath);
         var result = MessageBox.Show(
-            $"「{name}」有未儲存的變更。\n\n關閉前要先儲存嗎？",
-            "記事本",
+            $"\"{name}\" has unsaved changes.\n\nDo you want to save it before closing?",
+            "NotePad (Mod)",
             MessageBoxButton.YesNoCancel,
             MessageBoxImage.Warning,
             MessageBoxResult.Yes);
@@ -875,23 +877,23 @@ public class MainWindowVm : WindowVm
         {
             var result = NativeMessageBox.ShowYesNoCancelWithLabels(
                 GetOwner(),
-                $"檔案「{name}」已被其他程式喺磁碟上修改。\n\n請選擇處理方式（未處理完之前，呢個檔案唔可以繼續編輯）：\n\n" +
-                "・重新整理　— 顯示磁碟上嘅最新內容（未儲存嘅編輯會作廢）。\n" +
-                "・儲存　— 用目前視窗嘅內容覆寫磁碟（外部程式嘅修改會作廢）。\n" +
-                "・另存新檔並重新整理　— 先將目前內容另存去其他位置，再載入磁碟上嘅最新內容。",
-                "記事本",
-                "重新整理", "儲存", "另存新檔並重新整理");
+                $"The file \"{name}\" was modified on disk by another program.\n\nChoose how to resolve it (until you do, this file cannot be edited):\n\n" +
+                "• Refresh — show the latest content from disk (your unsaved edits are discarded).\n" +
+                "• Save — overwrite the disk copy with what is in this window (the external changes are discarded).\n" +
+                "• Save As & Refresh — save the current content to another location first, then load the latest content from disk.",
+                "NotePad (Mod)",
+                "Refresh", "Save", "Save As && Refresh");
 
             switch (result)
             {
                 case MessageBoxResult.Yes: // Refresh
-                    if (ConfirmOverride("未儲存的編輯會遺失，真的確定嗎?")
+                    if (ConfirmOverride("Your unsaved edits will be lost. Are you sure?")
                         && ReloadFromDiskAndResolve(document))
                         return;
                     break;
 
                 case MessageBoxResult.No: // Save
-                    if (ConfirmOverride("外部編輯會遺失，真的確定嗎?")
+                    if (ConfirmOverride("The external edits will be lost. Are you sure?")
                         && SaveLocalToDiskAndResolve(document))
                         return;
                     break;
@@ -909,7 +911,7 @@ public class MainWindowVm : WindowVm
 
     /// <summary>Double-confirm dialog: proceed only on OK (cancel → False → back to the primary warning).</summary>
     private bool ConfirmOverride(string message)
-        => NativeMessageBox.ShowOkCancel(GetOwner(), message, "記事本") == MessageBoxResult.OK;
+        => NativeMessageBox.ShowOkCancel(GetOwner(), message, AppTitle) == MessageBoxResult.OK;
 
     /// <summary>"Refresh": discard in-memory edits, reload from disk, catch the baseline up, unlock.</summary>
     private bool ReloadFromDiskAndResolve(Document document)
@@ -926,7 +928,7 @@ public class MainWindowVm : WindowVm
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            NativeMessageBox.ShowError(GetOwner(), $"無法重新載入檔案：\n{path}\n\n{ex.Message}", "記事本");
+            NativeMessageBox.ShowError(GetOwner(), $"Could not reload the file:\n{path}\n\n{ex.Message}", AppTitle);
             return false;
         }
     }
@@ -946,7 +948,7 @@ public class MainWindowVm : WindowVm
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            NativeMessageBox.ShowError(GetOwner(), $"無法寫入磁碟：\n{path}\n\n{ex.Message}", "記事本");
+            NativeMessageBox.ShowError(GetOwner(), $"Could not write to disk:\n{path}\n\n{ex.Message}", AppTitle);
             return false;
         }
     }
@@ -975,7 +977,7 @@ public class MainWindowVm : WindowVm
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            NativeMessageBox.ShowError(GetOwner(), $"另存或重新載入失敗：\n{ex.Message}", "記事本");
+            NativeMessageBox.ShowError(GetOwner(), $"Save As or reload failed:\n{ex.Message}", AppTitle);
             return false;
         }
     }
