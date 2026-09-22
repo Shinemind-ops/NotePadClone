@@ -88,7 +88,7 @@ public static class ClipboardWriter
             var bytes = Encoding.Unicode.GetByteCount(text + "\0");
             var hmem = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)bytes);
             if (hmem == IntPtr.Zero)
-                throw new OutOfMemoryException("GlobalAlloc 失敗");
+                throw new OutOfMemoryException("GlobalAlloc failed");
             var ptr = GlobalLock(hmem);
             try
             {

@@ -52,7 +52,7 @@ namespace NotePadClone.Controls
 
         private void OnOkClick(object sender, RoutedEventArgs e)
         {
-            // Persist ONLY on OK; Cancel/ESC discards. Multi-window safe: single file, last write wins (R4).
+            // Persist ONLY on OK; Cancel/ESC discards. Multi-window safe: single file, last write wins.
             _settings.DefaultDarkTheme = DarkThemeToggle.IsChecked == true;
             _settings.DefaultShowSidePanel = SidePanelToggle.IsChecked == true;
             _settings.DefaultBrowseMode = BrowseToggle.IsChecked == true;

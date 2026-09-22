@@ -18,7 +18,9 @@
         Style="{StaticResource MaterialDesignWindowChrome}">
 
     <!-- Panel for the default settings of new files. Every toggle (including the right sidebar itself) defaults to its on/off state,
-         changed only here and written to SettingsService; toggling while the window is running does not affect the defaults. -->
+         changed only here and written to SettingsService; toggling while the window is running does not affect the defaults.
+         The label column is a fixed width so every toggle lines up,
+         and the label wraps rather than clips if a translation ever outgrows it. -->
     <Window.Resources>
         <Style x:Key="DialogToggleLabel"
                TargetType="{x:Type TextBlock}"

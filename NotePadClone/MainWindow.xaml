@@ -274,13 +274,25 @@
 
                 <TabControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal"
-                                    MaxWidth="300">
+                        <!-- Root cause: a horizontal StackPanel measures children with
+                             infinite width, so an over-long file-name TextBlock is never trimmed and
+                             pushes the close button outside the MaxWidth=300 clip region (invisible /
+                             unclickable). Switched to a two-column Grid: col0 (*) trims the title,
+                             col1 (Auto) pins the button. -->
+                        <Grid MaxWidth="300">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                            <TextBlock Text="{Binding DisplayName}"
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding DisplayName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding DisplayName}"
                                        VerticalAlignment="Center" />
 
-                            <Button Height="Auto"
+                            <Button Grid.Column="1"
+                                    Height="Auto"
                                     VerticalAlignment="Center"
                                     Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                     CommandParameter="{Binding}"
@@ -288,7 +300,7 @@
 
                                 <materialDesign:PackIcon Kind="Close" />
                             </Button>
-                        </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </TabControl.ItemTemplate>
 

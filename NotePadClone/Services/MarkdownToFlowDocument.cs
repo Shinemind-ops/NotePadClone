@@ -490,7 +490,7 @@ public static class MarkdownToFlowDocument
                 doc.Blocks.Add(BuildTableBlock(s.Header, s.Body, s.ColumnCount, s.Alignments));
                 return;
             default:
-                throw new InvalidOperationException($"未知區段類型:{s.Kind}");
+                throw new InvalidOperationException($"Unknown segment kind: {s.Kind}");
         }
     }
 
@@ -1075,11 +1075,25 @@ public static class MarkdownToFlowDocument
 
     // ===== Inline parsing =====
 
+    /// <summary>
+    /// Maximum recursion depth for inline parsing. AddInlines recurses over nested spans, so pathological
+    /// input (thousands of interleaved markers) could in theory recurse to a StackOverflow — which cannot be
+    /// caught and kills the process (what the owner saw as the whole window vanishing). Beyond the depth limit
+    /// the text is inserted as plain text (no further recursion); 24 levels is already far beyond hand-written Markdown.
+    /// </summary>
+    private const int MaxInlineDepth = 24;
+
     /// <summary>Parse inline formatting (`` ` `` code, `**`, `__`, `*`, `_`, `[..](..)` links, `\` escapes) and append to the InlineCollection.</summary>
-    private static void AddInlines(InlineCollection target, string s)
+    private static void AddInlines(InlineCollection target, string s, int depth = 0)
     {
         if (string.IsNullOrEmpty(s))
             return;
+
+        if (depth > MaxInlineDepth)
+        {
+            target.Add(new Run(s)); // Too deep: degrade to plain text; better ugly than a stack overflow
+            return;
+        }
 
         var sb = new StringBuilder();
         var i = 0;
@@ -1143,7 +1157,7 @@ public static class MarkdownToFlowDocument
                     {
                         FlushText(target, sb);
                         var span = new Span { FontWeight = FontWeights.Bold, FontStyle = FontStyles.Italic };
-                        AddInlines(span.Inlines, s.Substring(i + 3, close - i - 3));
+                        AddInlines(span.Inlines, s.Substring(i + 3, close - i - 3), depth + 1);
                         target.Add(span);
                         i = close + 3;
                         continue;
@@ -1161,7 +1175,7 @@ public static class MarkdownToFlowDocument
                     {
                         FlushText(target, sb);
                         var span = new Span { FontWeight = FontWeights.Bold };
-                        AddInlines(span.Inlines, s.Substring(i + 2, close - i - 2));
+                        AddInlines(span.Inlines, s.Substring(i + 2, close - i - 2), depth + 1);
                         target.Add(span);
                         i = close + 2;
                         continue;
@@ -1177,7 +1191,7 @@ public static class MarkdownToFlowDocument
                 {
                     FlushText(target, sb);
                     var span = new Span { FontStyle = FontStyles.Italic };
-                    AddInlines(span.Inlines, s.Substring(i + 1, closeSingle - i - 1));
+                    AddInlines(span.Inlines, s.Substring(i + 1, closeSingle - i - 1), depth + 1);
                     target.Add(span);
                     i = closeSingle + 1;
                     continue;

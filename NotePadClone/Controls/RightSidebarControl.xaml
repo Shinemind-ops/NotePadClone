@@ -9,7 +9,8 @@
 
     <!-- Toggles from the old bottom status bar all moved into the right sidebar.
          Styling follows the v1.4 spec: label sits 4px from its toggle, groups are separated
-         by a 1px theme-color divider, and labels are theme-foreground TextBlocks (13px SemiBold) with standard MaterialDesign ToggleButtons. -->
+         by a 1px theme-color divider, and labels are theme-foreground TextBlocks (13px SemiBold) with standard MaterialDesign ToggleButtons.
+         The label column is pinned so the switch/label gap stays a constant 4px no matter how wide the MaterialDesign switch template renders. -->
     <UserControl.Resources>
         <!-- Toggle label: theme foreground, 13px SemiBold (same visual language as the v1.4 status-bar rebuild) -->
         <Style x:Key="ToggleLabel"

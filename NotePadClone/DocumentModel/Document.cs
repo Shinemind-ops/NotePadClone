@@ -19,6 +19,9 @@ public class Document : ObservableObject, IDocument
     private string _content = string.Empty;
     private string _savedContent = string.Empty;
 
+    /// <summary>Tab identity (drives the draft file name for unnamed documents; the path is used when one exists). Fixed for the life of the tab.</summary>
+    public Guid TabId { get; } = Guid.NewGuid();
+
     public Document()
     {
         Metadata.TitleChanged += OnMetadataTitleChanged;
@@ -70,7 +73,7 @@ public class Document : ObservableObject, IDocument
             if (!SetField(ref _isBrowseMode, value))
                 return;
             if (value)
-                RefreshPreview();
+                SafeRefreshPreview(); // Turning browse mode on is an explicit request to see the preview now — render immediately, bypassing the debounce
             OnPropertyChanged(nameof(IsPreviewMode));
             OnPropertyChanged(nameof(IsReadOnly));
         }
@@ -127,12 +130,121 @@ public class Document : ObservableObject, IDocument
         private set => SetField(ref _renderProgress, value);
     }
 
+    // ===== Preview-render debounce =====
+
+    /// <summary>How long typing must pause before a render runs. 400ms balances "rendering never interrupts typing" against "stop typing and see the result at once".</summary>
+    internal const int PreviewDebounceMs = 400;
+
+    private DispatcherTimer? _previewDebounceTimer;
+
+    /// <summary>Test seam — null (default) uses the real DispatcherTimer debounce; non-null injects a fake scheduler in unit tests (no message pump needed).</summary>
+    internal Action<TimeSpan, Action>? DebounceScheduler { get; set; }
+
+    /// <summary>Render-pipeline seam — null (default) uses the real segmented incremental pipeline;
+    /// non-null injects a fake pipeline in unit tests (to simulate a render failure and verify the window survives and the preview is degraded to empty).</summary>
+    internal Func<FlowDocument, string, Action<double>, CancellationToken, Task>? RenderPipelineOverride { get; set; }
+
     /// <summary>
-    /// Re-render the preview (used when the browse toggle is turned on or external content updates) — single entry point:
-    /// small files still build synchronously in one pass (near-instant, behaviour identical to the old version); large files use segmented incremental rendering (UI stays responsive, progress visible).
+    /// Only browse mode, or a preview that has already been generated once, needs a live preview.
+    /// A document in plain edit mode that never rendered a preview (an unnamed new file, a freshly opened .md never displayed)
+    /// does not render on typing at all — switching to browse mode draws once through the IsBrowseMode setter.
+    /// </summary>
+    private bool NeedsLivePreview => IsMarkdown && (IsBrowseMode || _previewDocument is not null);
+
+    /// <summary>
+    /// While typing, only mark dirty; render once after typing pauses for <see cref="PreviewDebounceMs"/>.
+    /// New input during a render cancels that round immediately (the content is stale, not worth burning CPU to finish),
+    /// and the debounce timer coalesces the next round — no queue build-up, no cancel+restart on every keystroke.
+    /// </summary>
+    private void SchedulePreviewRefresh()
+    {
+        // A render already under way met new input = its content is stale — stop it now, do not burn CPU to finish it.
+        // This must happen before the NeedsLivePreview early return: even if this document currently "needs no live preview",
+        // it should not keep a render running on old content (what it would post on completion is a stale preview).
+        if (IsRenderBusy)
+            CancelRendering();
+
+        // The NeedsLivePreview check itself must not throw (IsMarkdown/IsBrowseMode are plain field reads, safe).
+        if (!NeedsLivePreview)
+            return;
+
+        void Fire()
+        {
+            _previewDebounceTimer?.Stop();
+            SafeRefreshPreview();
+        }
+
+        try
+        {
+            if (DebounceScheduler is not null)
+            {
+                DebounceScheduler(TimeSpan.FromMilliseconds(PreviewDebounceMs), Fire);
+                return;
+            }
+
+            if (_previewDebounceTimer is null)
+            {
+                _previewDebounceTimer = new DispatcherTimer(
+                    TimeSpan.FromMilliseconds(PreviewDebounceMs),
+                    DispatcherPriority.Background,
+                    (_, _) => Fire(),
+                    Dispatcher.CurrentDispatcher);
+            }
+            // Resetting the countdown on every keystroke is a true debounce: continuous typing never fires it, and it renders once 400ms after typing stops.
+            _previewDebounceTimer.Stop();
+            _previewDebounceTimer.Start();
+        }
+        catch
+        {
+            // Scheduling failed (extreme case: no dispatcher): the editor still accepts typing and the preview is deferred until browse mode is entered.
+        }
+    }
+
+    /// <summary>Cancel a debounce that has not fired yet (tab switch / immediate re-render / browse-toggle flip must not keep waiting).</summary>
+    private void CancelPendingPreviewRefresh()
+    {
+        try
+        {
+            _previewDebounceTimer?.Stop();
+        }
+        catch
+        {
+            // Ignored — a failed stop affects no data.
+        }
+    }
+
+    /// <summary>No exception on the render path may kill the window — log it, clear the preview, keep the editor alive.</summary>
+    private void SafeRefreshPreview()
+    {
+        try
+        {
+            RefreshPreview();
+        }
+        catch (Exception ex)
+        {
+            HandleRenderFailure(ex);
+        }
+    }
+
+    /// <summary>
+    /// Render-class failure degradation — clear the preview (no half-built output), write errors.log, show a non-fatal notice.
+    /// Red line: never fall back to a synchronous full render here — that is exactly what made typing freeze for seconds.
+    /// </summary>
+    internal void HandleRenderFailure(Exception exception)
+    {
+        PreviewDocument = null;
+        ErrorLog.Report(exception);
+    }
+
+    /// <summary>
+    /// Re-render the preview (used when the browse toggle is turned on or external content updates) — single entry point.
+    /// The synchronous small-file path is gone: every content size goes through the asynchronous batched pipeline,
+    /// so the UI thread is never held by a full render.
     /// </summary>
     public void RefreshPreview()
     {
+        CancelPendingPreviewRefresh();
+
         if (!IsMarkdown)
         {
             CancelRendering();
@@ -145,19 +257,16 @@ public class Document : ObservableObject, IDocument
         // Cancel any in-flight render first (content/state changed, the old task is discarded) to avoid two batches of blocks clobbering each other.
         CancelRendering();
 
-        if (!MarkdownToFlowDocument.ShouldRenderIncrementally(content))
-        {
-            PreviewDocument = MarkdownToFlowDocument.Render(content);
-            return;
-        }
-
         StartIncrementalRender(content);
     }
 
     /// <summary>Abort the in-flight render (used on tab switch / new file / content change / re-render).
+    /// Also stops a debounce that has not fired yet (a tab that was switched away from must not suddenly render).
     /// Safe: only cancels the task, leaving the already-attached document untouched; the task's own finally clears the busy flag.</summary>
     public void CancelRendering()
     {
+        CancelPendingPreviewRefresh();
+
         var cts = _renderCts;
         if (cts is null)
             return;
@@ -186,13 +295,29 @@ public class Document : ObservableObject, IDocument
             canvas.FontWeight = mainWindow.FontWeight;
         }
         // Do not attach to the viewer during construction — measured: "inserting each batch into an already-attached document" re-lays out the entire growing 1500-cell
-        // table per batch (gates of 2-4.5s, UI still frozen); off-tree construction instead(gates of 2-11ms, UI fully responsive), attaching all at once when done
+        // table per batch (gates of 2-4.5s, UI still frozen); off-tree construction instead (gates of 2-11ms, UI fully responsive), attaching all at once when done
         // (a single layout ~2.6s, far cheaper than the build+display cost of the v1.4.3 synchronous path). Cancellation simply means "do not attach", which is safe.
         // Fire at Loaded priority — wait for the window-initialization frame to finish and the message pump to settle before starting the coroutine,
         // so it is not dragged into the just-finished nested dispatcher frame (measured: firing immediately during window creation stalls the coroutine at the first gate).
-        Application.Current!.Dispatcher.InvokeAsync(
+        // Without an Application (unit-test environment) this must not NRE (it used to be Application.Current!) — just run the pipeline directly.
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            _ = RunIncrementalRenderAsync(canvas, content, cts, generation);
+            return;
+        }
+
+        dispatcher.InvokeAsync(
             () => _ = RunIncrementalRenderAsync(canvas, content, cts, generation),
             DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Let the UI breathe for one message-loop cycle. Without an Application (unit tests) this completes directly,
+    /// since the original Application.Current!.Dispatcher would NRE.</summary>
+    private static async Task YieldToUiAsync()
+    {
+        if (Application.Current is { } app)
+            await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
     }
 
     private async Task RunIncrementalRenderAsync(FlowDocument canvas, string content, CancellationTokenSource cts, int generation)
@@ -200,7 +325,11 @@ public class Document : ObservableObject, IDocument
         var token = cts.Token;
         try
         {
-            await MarkdownToFlowDocument.RenderIncrementalIntoAsync(
+            // The pipeline is injectable (unit tests simulate a render failure); the default is the real segmented incremental pipeline.
+            var render = RenderPipelineOverride
+                ?? ((canvasToFill, markdown, progress, cancellation) =>
+                        MarkdownToFlowDocument.RenderIncrementalIntoAsync(canvasToFill, markdown, progress, cancellation));
+            await render(
                 canvas,
                 content,
                 p => RenderProgress = p,
@@ -215,7 +344,7 @@ public class Document : ObservableObject, IDocument
             {
                 MarkdownToFlowDocument.FixTableColumnWidths(canvas);
                 var bodyRows = await MarkdownToFlowDocument.DetachTableBodyRowsAsync(canvas, token);
-                await Application.Current!.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+                await YieldToUiAsync();
                 PreviewDocument = canvas;
                 // Refill the table body rows in batches — progress is already 1.0 and busy stays set = the progress bar remains full and visible until done
                 // 10 rows per batch: the first batch also absorbs the "first render pass after attach", so testing shows ample margin (15 rows sit right on the 500ms line)
@@ -230,7 +359,7 @@ public class Document : ObservableObject, IDocument
                         foreach (var cell in bodyRows[k].Cells)
                             bodyRows[k].Grid.Children.Add(cell);
                     }
-                    await Application.Current!.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+                    await YieldToUiAsync();
                 }
             }
             // Wrong generation = an old render took over / was cancelled — this round does not attach, the taking-over round overwrites it
@@ -241,11 +370,13 @@ public class Document : ObservableObject, IDocument
         {
             // Normal abort path — not treated as an exception
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Red line: any exception falls back to the existing synchronous path (better to freeze for 4s than to render nothing)
+            // Render failure degradation — clear the preview, keep the editor alive, write errors.log, show a non-fatal notice.
+            // The old version re-rendered synchronously here ("better to freeze for 4s than to render nothing") — removed:
+            // that path is itself the source of the UI freeze, and the exception would be rethrown anyway (so there was no real recovery). The window must stay alive.
             if (!token.IsCancellationRequested)
-                PreviewDocument = MarkdownToFlowDocument.Render(content);
+                HandleRenderFailure(ex);
         }
         finally
         {
@@ -266,7 +397,7 @@ public class Document : ObservableObject, IDocument
             return;
         IsMarkdown = isMd;
         if (isMd)
-            RefreshPreview();
+            SafeRefreshPreview();
         else
             PreviewDocument = null;
     }
@@ -307,9 +438,11 @@ public class Document : ObservableObject, IDocument
             OnPropertyChanged(nameof(IsDirty));
             OnPropertyChanged(nameof(DisplayName));
 
-            // In browse mode (or once a preview has ever been generated), keep the preview live-updating; never touch Content/dirty flags.
-            if (IsMarkdown && _previewDocument is not null)
-                RefreshPreview();
+            // This used to re-parse and re-render the whole Markdown preview synchronously on every keystroke (O(n^2) overall,
+            // slower per key the longer the file = the "freezes for seconds at a time" the owner measured). Now it only marks dirty,
+            // rendering once 400ms after typing stops (debounce); every render is asynchronous and batched.
+            // NeedsLivePreview: an edited document whose preview was never drawn does not render on typing at all.
+            SchedulePreviewRefresh();
         }
     }
 }

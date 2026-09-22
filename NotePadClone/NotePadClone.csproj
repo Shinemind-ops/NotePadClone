@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>1.6.2</Version>
+    <Version>1.6.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +25,6 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
   </ItemGroup>
 
-  <!-- 原 WpfEssentials 外部引用已移除（作者倉庫 404），改由 WpfEssentialsShim.cs 本地實作 -->
+  <!-- Original WpfEssentials external reference removed (the author's repository returns 404); replaced by the local implementation in WpfEssentialsShim.cs -->
 
 </Project>

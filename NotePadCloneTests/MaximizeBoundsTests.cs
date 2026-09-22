@@ -13,35 +13,35 @@ namespace NotePadCloneTests;
 /// the single-monitor behavior.
 ///
 /// Key point: ptMaxPosition / ptMaxSize are relative to the monitor being maximized, so the
-/// top-left must be rcWork − rcMonitor; otherwise (on a secondary monitor) the window flies to
+/// top-left must be rcWork - rcMonitor; otherwise (on a secondary monitor) the window flies to
 /// the primary screen.
 /// </summary>
 [TestFixture]
 public class MaximizeBoundsTests
 {
     [Test]
-    public void 主顯示器_工作區避開底部任務欄_位置為原點()
+    public void PrimaryMonitor_WorkAreaExcludesBottomTaskbar_OriginPosition()
     {
         var r = MaximizeBounds.FromMonitorAndWork(0, 0, 0, 0, 1920, 1032);
         Assert.That(r.X, Is.EqualTo(0));
         Assert.That(r.Y, Is.EqualTo(0));
         Assert.That(r.Width, Is.EqualTo(1920));
-        Assert.That(r.Height, Is.EqualTo(1032), "高度要係工作區高（1080−48 任務欄），唔係整個顯示器");
+        Assert.That(r.Height, Is.EqualTo(1032), "the height must be the work-area height (1080 - 48 taskbar), not the whole monitor");
     }
 
     [Test]
-    public void 第二顯示器_喺右邊_位置要相對該監視器而非主屏()
+    public void SecondaryMonitor_OnTheRight_PositionRelativeToThatMonitorNotPrimary()
     {
         // secondary monitor: rcMonitor=(1920,0,3840,1080), rcWork=(1920,0,3840,1032)
         var r = MaximizeBounds.FromMonitorAndWork(1920, 0, 1920, 0, 3840, 1032);
-        Assert.That(r.X, Is.EqualTo(0), "要係 0（相對次 mon）——填 1920 就會飛去主屏");
+        Assert.That(r.X, Is.EqualTo(0), "must be 0 (relative to the secondary monitor) - filling 1920 would fly to the primary screen");
         Assert.That(r.Y, Is.EqualTo(0));
         Assert.That(r.Width, Is.EqualTo(1920));
         Assert.That(r.Height, Is.EqualTo(1032));
     }
 
     [Test]
-    public void 第二顯示器_喺左邊負座標_位置仍然相對該監視器()
+    public void SecondaryMonitor_OnTheLeftNegativeCoordinates_PositionStillRelativeToThatMonitor()
     {
         // secondary monitor placed left of the primary: rcMonitor=(-1920,0,0,1080), rcWork=(-1920,0,0,1032)
         var r = MaximizeBounds.FromMonitorAndWork(-1920, 0, -1920, 0, 0, 1032);
@@ -52,28 +52,28 @@ public class MaximizeBoundsTests
     }
 
     [Test]
-    public void 任務欄擺左邊_工作區有正偏移要補返()
+    public void TaskbarOnTheLeft_PositiveWorkAreaOffsetMustBeCompensated()
     {
         // taskbar 60px on the left: rcMonitor=(0,0,1920,1080), rcWork=(60,0,1920,1080)
         var r = MaximizeBounds.FromMonitorAndWork(0, 0, 60, 0, 1920, 1080);
-        Assert.That(r.X, Is.EqualTo(60), "左邊任務欄 → ptMaxPosition.X 要 60");
+        Assert.That(r.X, Is.EqualTo(60), "left taskbar -> ptMaxPosition.X must be 60");
         Assert.That(r.Y, Is.EqualTo(0));
         Assert.That(r.Width, Is.EqualTo(1860));
         Assert.That(r.Height, Is.EqualTo(1080));
     }
 
     [Test]
-    public void 任務欄擺頂部_工作區有正偏移要補返()
+    public void TaskbarAtTheTop_PositiveWorkAreaOffsetMustBeCompensated()
     {
         var r = MaximizeBounds.FromMonitorAndWork(0, 0, 0, 40, 1920, 1080);
         Assert.That(r.X, Is.EqualTo(0));
-        Assert.That(r.Y, Is.EqualTo(40), "頂部任務欄 → ptMaxPosition.Y 要 40");
+        Assert.That(r.Y, Is.EqualTo(40), "top taskbar -> ptMaxPosition.Y must be 40");
         Assert.That(r.Width, Is.EqualTo(1920));
         Assert.That(r.Height, Is.EqualTo(1040));
     }
 
     [Test]
-    public void 自動隐藏任務欄_工作區等於顯示器_仍要填工作區值()
+    public void AutoHiddenTaskbar_WorkAreaEqualsMonitor_StillUsesWorkAreaValues()
     {
         var r = MaximizeBounds.FromMonitorAndWork(0, 0, 0, 0, 1920, 1080);
         Assert.That(r.Width, Is.EqualTo(1920));
@@ -81,7 +81,7 @@ public class MaximizeBoundsTests
     }
 
     [Test]
-    public void 次顯示器_任務欄擺頂_監視器與工作區偏移同時存在()
+    public void SecondaryMonitor_TaskbarAtTop_MonitorAndWorkAreaOffsetsCoexist()
     {
         // rcMonitor=(1920,0,3840,1080), rcWork=(1920,40,3840,1080)
         var r = MaximizeBounds.FromMonitorAndWork(1920, 0, 1920, 40, 3840, 1080);
@@ -92,7 +92,7 @@ public class MaximizeBoundsTests
     }
 
     [Test]
-    public void 退化工作區_唔會出負數尺寸()
+    public void DegenerateWorkArea_NeverProducesNegativeSize()
     {
         var r = MaximizeBounds.FromMonitorAndWork(0, 0, 500, 400, 500, 400);
         Assert.That(r.Width, Is.EqualTo(0));

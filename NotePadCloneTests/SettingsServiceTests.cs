@@ -35,7 +35,7 @@ public class SettingsServiceTests
     public void ShowLineNumbers_Default_IsFalse()
     {
         var settings = CreateSettings();
-        Assert.That(settings.ShowLineNumbers, Is.False, "默認要關閉");
+        Assert.That(settings.ShowLineNumbers, Is.False, "default must be off");
     }
 
     [Test]
@@ -43,11 +43,11 @@ public class SettingsServiceTests
     {
         var settings = CreateSettings();
         settings.ShowLineNumbers = true;
-        Assert.That(settings.ShowLineNumbers, Is.True, "設定後立即讀返要係 true");
+        Assert.That(settings.ShowLineNumbers, Is.True, "must read back true immediately after being set");
 
         // New instance on the same path = the app-restart scenario
         var reloaded = new SettingsService(_tempPath!);
-        Assert.That(reloaded.ShowLineNumbers, Is.True, "重開後要讀返 true");
+        Assert.That(reloaded.ShowLineNumbers, Is.True, "must read back true after a restart");
     }
 
     [Test]
@@ -58,7 +58,7 @@ public class SettingsServiceTests
         settings.ShowLineNumbers = false;
 
         var reloaded = new SettingsService(_tempPath!);
-        Assert.That(reloaded.ShowLineNumbers, Is.False, "存咗 false 之後重開要讀返 false");
+        Assert.That(reloaded.ShowLineNumbers, Is.False, "after persisting false, a restart must read back false");
     }
 
     [Test]
@@ -70,7 +70,7 @@ public class SettingsServiceTests
         settings.ShowLineNumbers = true;
 
         var reloaded = new SettingsService(_tempPath!);
-        Assert.That(reloaded.LastExplorerRoot, Is.EqualTo("C:\\test\\root"), "其他設定要原樣保留");
+        Assert.That(reloaded.LastExplorerRoot, Is.EqualTo("C:\\test\\root"), "other settings must be preserved as-is");
         Assert.That(reloaded.ShowLineNumbers, Is.True);
     }
 

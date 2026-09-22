@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -25,7 +26,7 @@ namespace NotePadClone.ViewModels;
 /// </summary>
 public class MainWindowVm : WindowVm
 {
-    /// <summary>Single source of truth for the message-box caption.</summary>
+    /// <summary>Single source of truth for the message-box caption (English edition).</summary>
     private const string AppTitle = "NotePad (Mod)";
 
     private readonly IDocumentService _documentService;
@@ -35,6 +36,11 @@ public class MainWindowVm : WindowVm
     // File-content conflict detection (a standalone mechanism, unrelated to the v1.2.1 sidebar-tree watcher) —
     // when an external program modifies an open file, lock editing and raise a three-button primary warning.
     private readonly DocumentConflictMonitor _conflictMonitor;
+
+    // ===== Draft autosave =====
+
+    private readonly DraftAutosaveService _drafts;
+    private DispatcherTimer? _autosaveTimer;
 
     public IDocument SelectedDocument
     {
@@ -246,7 +252,7 @@ public class MainWindowVm : WindowVm
     /// <summary>Native owner HWND injected by the view (used as the native MessageBox owner, so it stays on top and blocks until the user acts).</summary>
     public Func<IntPtr>? MainWindowHandleProvider { get; set; }
 
-    public MainWindowVm(IWindowService windowService, IDocumentService documentService, SettingsService settingsService) : base(windowService)
+    public MainWindowVm(IWindowService windowService, IDocumentService documentService, SettingsService settingsService, DraftStore? draftStore = null) : base(windowService)
     {
         _documentService = documentService;
         _settingsService = settingsService;
@@ -254,6 +260,10 @@ public class MainWindowVm : WindowVm
         // Conflict-detection monitor — after a conflict is confirmed it raises the warning on the UI thread, serializing the flow.
         _conflictMonitor = new DocumentConflictMonitor();
         _conflictMonitor.ConflictDetected += OnConflictDetected;
+
+        // Draft autosave — registered before the Documents collection so every later add/remove is observed.
+        _drafts = new DraftAutosaveService(draftStore ?? new DraftStore(), () => Documents);
+        Documents.CollectionChanged += OnDocumentsCollectionChanged;
 
         Documents.Add(_documentService.CreateNewDocument());
         _selectedDocument = Documents.First();
@@ -672,8 +682,8 @@ public class MainWindowVm : WindowVm
         }
     }
 
-    /// <summary>Test seam — null (default) leaves the production path untouched and still uses the native MessageBox.
-    /// Non-null collects the message text in tests only, avoiding a modal dialog that would deadlock the test.</summary>
+    /// <summary>Test seam — null (default) keeps the shipping path unchanged, still the native MessageBox.
+    /// Non-null collects the message for tests only, so no modal dialog can deadlock the test run.</summary>
     internal Action<string>? NavigateErrorSink { get; set; }
 
     private void ShowNavigateError(string message)
@@ -849,6 +859,194 @@ public class MainWindowVm : WindowVm
     /// <summary>Release all watchers when the window closes (called last from OnClosing).</summary>
     public void DisposeConflictMonitor()
         => _conflictMonitor.DisposeAll();
+
+    // ===== Draft autosave (every document with unsaved content is preserved and survives a crash) =====
+
+    private void OnDocumentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null)
+        {
+            foreach (var item in e.OldItems.OfType<IDocument>())
+            {
+                // Do not change the IDocument interface (that would mean touching existing test fakes): the real document (Document) is already INPC.
+                if (item is INotifyPropertyChanged oldInpc)
+                    oldInpc.PropertyChanged -= OnDocumentPropertyChanged;
+                // A tab leaving the window (user confirmed discard / closed after saving) no longer needs its draft; delete it so the next launch does not report a false recovery.
+                _drafts.DeleteFor(item);
+            }
+        }
+
+        if (e.NewItems is not null)
+        {
+            foreach (var item in e.NewItems.OfType<IDocument>())
+            {
+                if (item is INotifyPropertyChanged newInpc)
+                    newInpc.PropertyChanged += OnDocumentPropertyChanged;
+            }
+        }
+
+        UpdateAutosaveTimer();
+    }
+
+    private void OnDocumentPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not IDocument document)
+            return;
+        if (e.PropertyName != nameof(IDocument.IsDirty) && e.PropertyName != nameof(IDocument.Content))
+            return;
+
+        // The save succeeded (MarkSaved flips IsDirty to false) -> delete the matching draft at once.
+        if (!document.IsDirty)
+            _drafts.DeleteFor(document);
+
+        UpdateAutosaveTimer();
+    }
+
+    /// <summary>
+    /// While a document is dirty, keep a 1-second throttle timer running; stop it when none are.
+    /// Note it must not Start() on every keystroke — DispatcherTimer.Start() resets the countdown, so continuous typing would never let it fire.
+    /// </summary>
+    private void UpdateAutosaveTimer()
+    {
+        try
+        {
+            if (_drafts.AnyDirty(Documents))
+            {
+                _autosaveTimer ??= new DispatcherTimer(
+                    DraftAutosaveService.Interval,
+                    DispatcherPriority.Background,
+                    (_, _) => _ = FlushDirtyDraftsAsync(),
+                    Dispatcher.CurrentDispatcher);
+
+                if (!_autosaveTimer.IsEnabled)
+                    _autosaveTimer.Start();
+            }
+            else
+            {
+                _autosaveTimer?.Stop();
+            }
+        }
+        catch
+        {
+            // No dispatcher (extreme environment): the timer is not started and editing carries on; the pre-crash flush is still covered elsewhere.
+        }
+    }
+
+    /// <summary>
+    /// Write every dirty document's draft to disk for this window (off the UI thread).
+    /// Runs on each throttle-timer tick; tests and the forced flush before a window close / fatal exception also use this entry point.
+    /// </summary>
+    internal Task FlushDirtyDraftsAsync() => _drafts.FlushAsync(Documents);
+
+    /// <summary>Test seam — null (default) asks the user through the native MessageBox; non-null injects the answer in unit tests.</summary>
+    internal Func<int, bool>? RestoreDraftsPromptOverride { get; set; }
+
+    /// <summary>
+    /// Scan the autosave directory at startup. If drafts are found, ask the user "Restore your unsaved content from last session?" ->
+    /// restore them as unsaved documents (IsDirty=true, so the title carries the •); if the user declines, discard that batch of drafts.
+    /// Restarting after a crash (kill) goes down this same path.
+    /// </summary>
+    /// <returns>The number of documents actually restored.</returns>
+    public int RestoreDraftsOnStartup()
+    {
+        IReadOnlyList<DraftStore.DraftEntry> entries;
+        try
+        {
+            entries = _drafts.GetRestorableDrafts();
+        }
+        catch
+        {
+            return 0; // A failed scan must not block startup
+        }
+
+        if (entries.Count == 0)
+            return 0;
+
+        if (!ConfirmRestoreDrafts(entries))
+        {
+            _drafts.DiscardDrafts(entries); // the user declined, so clean up
+            return 0;
+        }
+
+        var restored = 0;
+        foreach (var entry in entries)
+        {
+            try
+            {
+                var document = BuildRestoredDocument(entry);
+                Documents.Add(document);
+                SelectedDocument = document;
+                RegisterForConflictMonitoring(document);
+                restored++;
+            }
+            catch
+            {
+                // One corrupt draft must not take down the rest — carry on restoring the next one.
+            }
+        }
+
+        return restored;
+    }
+
+    private bool ConfirmRestoreDrafts(IReadOnlyList<DraftStore.DraftEntry> entries)
+    {
+        if (RestoreDraftsPromptOverride is not null)
+            return RestoreDraftsPromptOverride(entries.Count);
+
+        var names = string.Join(", ", entries
+            .Take(5)
+            .Select(e => string.IsNullOrEmpty(e.OriginalPath) ? "Untitled" : Path.GetFileName(e.OriginalPath)));
+        var more = entries.Count > 5 ? $"… ({entries.Count} in total)" : string.Empty;
+
+        var result = MessageBox.Show(
+            $"Unsaved content from your last session was found:\n\n{names}{more}\n\nRestore it? (Choosing \"No\" discards these drafts)",
+            "NotePad (Mod)",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
+
+        return result == MessageBoxResult.Yes;
+    }
+
+    /// <summary>
+    /// Draft -> unsaved document. The order must not be reversed: set the content first (so IsDirty=true and the title carries the •),
+    /// then set the path (the title becomes the original file name). Reversed, the new Document would look like a clean document matching
+    /// disk, so closing it would silently lose the user's work.
+    /// </summary>
+    private static Document BuildRestoredDocument(DraftStore.DraftEntry entry)
+    {
+        var document = new Document { Content = entry.Content };
+        if (!string.IsNullOrEmpty(entry.OriginalPath))
+            document.Metadata.FilePath = entry.OriginalPath;
+        return document;
+    }
+
+    /// <summary>
+    /// Clean up when the window closes normally — once no changes are pending, this window's drafts are no longer needed
+    /// (leaving them would make the next launch falsely report "unsaved content last time"). A crash / kill never reaches here, so those drafts remain.
+    /// </summary>
+    public void OnWindowClosedCleanup()
+    {
+        _autosaveTimer?.Stop();
+        _autosaveTimer = null;
+        try
+        {
+            _drafts.DiscardAll(Documents);
+        }
+        catch
+        {
+            // A failed cleanup must not affect window close.
+        }
+        _drafts.Dispose();
+    }
+
+    /// <summary>Used to clean up in tests (same as the window-close cleanup, but keeps the drafts — the tests need to verify their content).</summary>
+    internal void DisposeAutosave()
+    {
+        _autosaveTimer?.Stop();
+        _autosaveTimer = null;
+        _drafts.Dispose();
+    }
 
     /// <summary>
     /// After a conflict is confirmed (UI thread): lock editing first (only the affected document), then run the three-way choice flow.

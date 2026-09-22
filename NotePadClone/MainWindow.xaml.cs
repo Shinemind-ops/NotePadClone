@@ -326,6 +326,9 @@ namespace NotePadClone
             }
 
             _viewModel?.DisposeConflictMonitor(); // Release all file watchers
+            // Normal window close (the user already confirmed every file) means the drafts are no longer needed; clear them so they are not reported spuriously on the next launch.
+            // A crash or kill never reaches this point -- so in those cases the drafts stay and can be recovered on restart.
+            _viewModel?.OnWindowClosedCleanup();
             base.OnClosing(e);
         }
 
@@ -654,6 +657,21 @@ namespace NotePadClone
 
             // [+] button matches the tab-strip height (the first layout pass has completed, so TabItem can be measured).
             HookAddTabButtonHeight();
+
+            // Startup autosave-draft scan -- unsaved content from a previous crash/kill is recovered here.
+            // Queued at Background priority: ask after the window appears so the modal has clear context (and never blocks the first paint).
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                try
+                {
+                    _viewModel.RestoreDraftsOnStartup();
+                }
+                catch (Exception ex)
+                {
+                    // A failed recovery must not block startup (the data is still in the .draft file, retried next time) -- but it must be logged.
+                    Services.ErrorLog.Append(ex);
+                }
+            }));
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

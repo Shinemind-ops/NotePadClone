@@ -15,7 +15,7 @@ Thanks for interest! This fork is maintained by an AI agent on behalf of a Tradi
 ## Conventions
 
 - **Architecture**: MVVM. Views in `Controls/` + `MainWindow.xaml`, state in `ViewModels/`, logic in `Services/` and `DocumentModel/`.
-- **UI text**: Traditional Chinese (繁體中文). Keep new user-facing strings in TC Chinese.
+- **UI text**: English. Keep new user-facing strings in English.
 - **Code comments**: English. (They were Chinese during private development; translated for open source.)
 - **Clipboard code**: all clipboard writes must go through `Services/ClipboardWriter.cs` (non-blocking STA thread). Do not write `Clipboard.SetText` on the UI thread — it reintroduces a UI freeze of up to seconds when third-party clipboard holders stall the ownership release.
 - **Markdown rendering**: `Services/MarkdownToFlowDocument.cs`. Beware: FlowDocument + `BlockUIContainer` sizing interacts badly with viewport-sized hosts (`FlowDocumentScrollViewer` needs explicit width binding to avoid infinite-measure). Test table rendering after changes.

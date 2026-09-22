@@ -21,6 +21,10 @@ A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClo
 | Path-bar Enter navigation | Typing a path into the location bar and pressing Enter opens that file; a [Go] button mirrors the gesture | Keyboard-first workflow, no mouse detour |
 | Dark-mode accent contrast | Night-mode accent switched to ice-blue (#4FC3F7); day-mode purple kept | Purple-on-dark failed legibility for daily use; blue reads cleanly on dark backgrounds |
 | Self-contained build | In-repo shim replaces upstream's external `WpfEssentials` DLL requirement | Upstream needs a companion repo built by hand before compiling; here `dotnet build` just works |
+| Markdown render debounce | Typing in a large Markdown document no longer re-renders the preview on every keystroke: rendering is coalesced and starts only after a short idle pause, and a render already in flight is abandoned the moment new input arrives | Rendering on every keystroke made long documents unusable to type in; the preview now keeps up without fighting the keyboard |
+| Draft autosave & crash recovery | A background autosave writes a draft of every dirty document (throttled, off the UI thread, keyed by tab or file path); after an unexpected exit the drafts are listed on the next launch and can be restored as unsaved documents | Nothing typed is lost, even when the process dies or the window is killed |
+| Crash-isolated host survival | Unhandled exceptions on the UI thread, on background threads and in fire-and-forget tasks are logged and contained; only a failure that has already destroyed the editor buffer is allowed to exit the process, and all live drafts are flushed first | A single render or binding fault no longer takes the whole window — and the user's unsaved text — down with it |
+| Tab close button with long file names | The tab close button sits in its own layout column with ellipsis on the title instead of being pushed out of the tab | With a long file name the close button used to be clipped and effectively unreachable |
 
 ## Building
 
@@ -28,7 +32,7 @@ Prerequisites: .NET 8 SDK only.
 
 ```
 dotnet build NotePadClone.sln -c Release
-dotnet test NotePadClone.sln -c Release        # 47 unit tests
+dotnet test NotePadClone.sln -c Release        # 78 unit tests
 ```
 
 Run: `NotePadClone/bin/Release/net8.0-windows/NotePadClone.exe`
@@ -36,7 +40,7 @@ Run: `NotePadClone/bin/Release/net8.0-windows/NotePadClone.exe`
 ## Editions
 
 - **Traditional Chinese** (this branch, `main`) — full TC-Chinese UI.
-- **English** — see branch [`english-edition`](/Shinemind-ops/NotePadClone/tree/english-edition), same v1.6.2 feature set with an English UI.
+- **English** — see branch [`english-edition`](/Shinemind-ops/NotePadClone/tree/english-edition), same v1.6.4 feature set with an English UI.
   Prebuilt binaries for both editions are on the [Releases page](/Shinemind-ops/NotePadClone/releases).
 
 ## Documentation
