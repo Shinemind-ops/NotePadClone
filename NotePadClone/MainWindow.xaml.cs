@@ -40,18 +40,18 @@ namespace NotePadClone
         readonly MainWindowVm? _viewModel;
         readonly SettingsService? _settingsService; // feeds the default-settings panel
 
-        // ===== Bottom-right diagonal resize hit band =====
-        // WPF's default resize hit zone (WindowChrome ResizeBorderThickness=10) is too narrow, while native Windows Notepad
-        // is easy to hit at the bottom-right; draw a ≥20px hit band there via WM_NCHITTEST — the larger, the easier to hit.
-        // Mirror the same band to the bottom-left (HTBOTTOMLEFT) — native Notepad is easy to hit at both bottom corners; only one corner is inconsistent.
-        // Also add the two top corners (HTTOPLEFT/HTTOPRIGHT) and the top/left edges (HTTOP/HTLEFT) — a full symmetric set of four corners plus four edges.
+        // ===== 右下角斜角 resize 命中帶 =====
+        // WPF 默認 resize 命中區(WindowChrome ResizeBorderThickness=10)太窄,Windows 原生記事本
+        // 喺右下角容易命中;用 WM_NCHITTEST 喺右下角畫一條 ≥20px 嘅命中帶,愈大愈易命中。
+        // 同一套帶鏡像一份到左下方(HTBOTTOMLEFT)——原生記事本左右下角都易命中,得一隻角好唔一致。
+        // 再補齊上兩角(HTTOPLEFT/HTTOPRIGHT)同頂邊/左邊(HTTOP/HTLEFT)——四角＋四邊全套對稱。
         private const int WM_NCHITTEST = 0x0084;
 
-        // Maximized size — without handling this, custom WindowChrome covers the whole monitor (hiding the taskbar).
+        // 最大化尺寸——冇處理嘅話自訂 WindowChrome 會鋪滿整個顯示器(遮住任務欄)。
         private const int WM_GETMINMAXINFO = 0x0024;
         private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 
-        // HT* hit-test codes (WinUser.h)
+        // HT* 命中碼(WinUser.h)
         private const int HTLEFT = 10;
         private const int HTRIGHT = 11;
         private const int HTTOP = 12;
@@ -95,7 +95,7 @@ namespace NotePadClone
             public int Y;
         }
 
-        /// <summary>Structure pointed to by WM_GETMINMAXINFO's lParam (field order/size must not change).</summary>
+        /// <summary>WM_GETMINMAXINFO 嘅 lParam 指向嘅結構(欄位順序／大小唔可以改)。</summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct MINMAXINFO
         {
@@ -116,8 +116,8 @@ namespace NotePadClone
         }
 
         /// <summary>
-        /// Resize hit band width = system frame baseline (SM_CXSIZEFRAME+SM_CXPADDEDBORDER) plus extra, minimum 20px.
-        /// The diagonal band shares the same band as the bottom/right edge bands; the bottom-left diagonal band uses it too (left/right symmetric).
+        /// resize 命中帶寬度 = 系統邊框基準(SM_CXSIZEFRAME+SM_CXPADDEDBORDER)再加寬,下限 20px。
+        /// 對角帶同底/右邊緣命中帶共用同一個 band;左下角斜角帶亦用同一個 band(左右對稱)。
         /// </summary>
         private int ResizeBand
         {
@@ -130,32 +130,32 @@ namespace NotePadClone
         }
 
         /// <summary>
-        /// WM_NCHITTEST hook — widens the bottom-right diagonal resize hit band.
-        /// The same band is mirrored to the bottom-left corner (HTBOTTOMLEFT).
-        /// Adds the two top corners (HTTOPLEFT/HTTOPRIGHT) plus the top (HTTOP)/left (HTLEFT) edges — a full symmetric set of four corners and four edges.
-        /// Also handles WM_GETMINMAXINFO (maximize may only occupy the work area, not cover the taskbar).
-        /// Hard constraints:
-        /// 1. While maximized the hit test is left untouched (handed to the default handler); WM_GETMINMAXINFO is still handled;
-        /// 2. Outside the hit band nothing changes (return 0, back to WindowChrome/DefWindowProc);
-        /// 3. The actual Rects of the three caption system buttons (minimize/maximize/close) take priority and go back to the default, not stolen by the resize band;
-        /// 4. The hit codes for the two bottom corners/right/bottom are exactly as before (the order is unchanged too).
+        /// WM_NCHITTEST hook——擴大右下角斜角命中帶。
+        /// 同一條帶鏡像到左下角(HTBOTTOMLEFT)。
+        /// 補齊上兩角(HTTOPLEFT/HTTOPRIGHT)＋頂邊(HTTOP)／左邊(HTLEFT)——四角四邊全套對稱。
+        /// 順手處理 WM_GETMINMAXINFO(最大化只准佔工作區,唔准遮任務欄)。
+        /// 紅線:
+        /// 1. Maximized 時命中測試唔郁(直接交由默認處理);WM_GETMINMAXINFO 照處理;
+        /// 2. 命中帶外零變化(return 0,交返 WindowChrome/DefWindowProc);
+        /// 3. caption 三粒系統按鈕(最小化／最大化／關閉)嘅實際 Rect 優先交返默認,唔 resize 帶搶;
+        /// 4. 下面兩角／右／底嘅命中碼同上面完全一致(次序都冇改)。
         /// </summary>
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            // Maximized size — WindowState is ignored (the message arrives before maximizing).
+            // 最大化尺寸——唔理 WindowState(訊息係喺最大化之前送嚟嘅)。
             if (msg == WM_GETMINMAXINFO)
                 return HandleGetMinMaxInfo(hwnd, lParam, ref handled);
 
             if (msg != WM_NCHITTEST || WindowState == WindowState.Maximized)
                 return IntPtr.Zero;
 
-            // lParam: screen coordinates (LOWORD=x, HIWORD=y)
+            // lParam: screen 座標 (LOWORD=x, HIWORD=y)
             int x = (short)(lParam.ToInt64() & 0xFFFF);
             int y = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
 
             GetWindowRect(hwnd, out RECT rect);
 
-            // Outside the window (the point is not within the window at all): not our concern.
+            // 窗口外(座標根本唔喺窗口內):唔關我哋事。
             int dxl = x - rect.Left;
             int dyt = y - rect.Top;
             int dxr = rect.Right - x;
@@ -163,9 +163,9 @@ namespace NotePadClone
             if (dxl < 0 || dyt < 0 || dxr < 0 || dyb < 0)
                 return IntPtr.Zero;
 
-            // Hard constraint: the hit zones of the three caption system buttons go back to the default first.
-            // They truly overlap the top-right diagonal band (buttons start 11px in from the window's top-right, 32×32), so the hard constraint yields:
-            // No regression allowed — the overlapping part is handled by WindowChrome itself (HTCLOSE etc.).
+            // 紅線:caption 三粒系統按鈕嘅命中區優先交返默認。
+            // 真係同右上角斜角帶重叠(掣由窗口右上角入 11px 起、32×32),依規格紅線讓路:
+            // 唔准退化,重叠嗰橛由 WindowChrome 自己處理(HTCLOSE 等)。
             if (IsOverCaptionButton(rect, x, y))
                 return IntPtr.Zero;
 
@@ -174,14 +174,14 @@ namespace NotePadClone
             bool left = dxl <= band, right = dxr <= band;
             bool top = dyt <= band, bottom = dyb <= band;
 
-            // Outside the band: fully back to the default behavior, no change.
+            // 帶外:完全交回默認行為,零變化。
             if (!left && !right && !top && !bottom)
                 return IntPtr.Zero;
 
-            // Corners take priority; the order matches before (right/bottom-right first = zero regression):
-            // When the window is narrow enough for corners to overlap: bottom-right > top-right > right > bottom-left > top-left > bottom > top > left.
-            // Corners must be placed before edges: an edge condition (e.g. dyb ≤ band) also holds for a corner,
-            // so placing them after would leave only HTRIGHT/HTBOTTOM (single-direction resize only).
+            // 角優先,次序同上面一致(右／右下先行＝零回歸):
+            // 窗口窄到兩隻角重叠時,右下 > 右上 > 右 > 左下 > 左上 > 底 > 頂 > 左。
+            // 角一定要擺喺邊之前:邊嘅條件(例如 dyb ≤ band)對角一樣成立,
+            // 擺後就會淨係得 HTRIGHT/HTBOTTOM(只可單方向拉)。
             int hit;
             if (right && bottom) hit = HTBOTTOMRIGHT;
             else if (right && top) hit = HTTOPRIGHT;
@@ -198,11 +198,11 @@ namespace NotePadClone
         }
 
         /// <summary>
-        /// WM_GETMINMAXINFO — clamps the maximized size to "that monitor's work area".
-        /// Root cause: with custom WindowChrome this message was never handled, so Windows used the default = covering the whole monitor (taskbar included).
-        /// Fix: MonitorFromWindow (use whichever monitor the window is on) + GetMonitorInfo to read rcWork,
-        /// then fill ptMaxPosition (work-area top-left, monitor-relative) + ptMaxSize (work-area size) + ptMaxTrackSize.
-        /// handled = true: prevents WPF's WindowChrome from changing it back to "the whole monitor".
+        /// WM_GETMINMAXINFO——最大化尺寸夾返落「該顯示器嘅工作區」。
+        /// 根因:自訂 WindowChrome 下完全冇處理呢個訊息,Windows 用預設值＝鋪滿整個顯示器(連任務欄)。
+        /// 修法:MonitorFromWindow(窗口邊個 mon 就用邊個)＋GetMonitorInfo 讀 rcWork,
+        /// 填 ptMaxPosition(工作區左上角,監視器相對)＋ptMaxSize(工作區大小)＋ptMaxTrackSize。
+        /// handled = true:唔畀後面 WPF 嘅 WindowChrome 再改返做「整個顯示器」。
         /// </summary>
         private IntPtr HandleGetMinMaxInfo(IntPtr hwnd, IntPtr lParam, ref bool handled)
         {
@@ -223,8 +223,8 @@ namespace NotePadClone
             mmi.ptMaxPosition.Y = maxY;
             mmi.ptMaxSize.X = maxW;
             mmi.ptMaxSize.Y = maxH;
-            // ptMaxTrackSize = work-area size, but must not be smaller than the system's own MinTrackSize
-            // (a self-contradictory set of values makes Windows treat it as not filled in).
+            // ptMaxTrackSize＝工作區大小,但唔可以細過系統本身嘅 MinTrackSize
+            // (填一組自相矛盾嘅數,Windows 會當冇填過)。
             mmi.ptMaxTrackSize.X = Math.Max(maxW, mmi.ptMinTrackSize.X);
             mmi.ptMaxTrackSize.Y = Math.Max(maxH, mmi.ptMinTrackSize.Y);
             Marshal.StructureToPtr(mmi, lParam, false);
@@ -233,18 +233,18 @@ namespace NotePadClone
             return IntPtr.Zero;
         }
 
-        // ===== Hit zones of the three caption system buttons (for yielding) =====
+        // ===== caption 三粒系統按鈕嘅命中區(讓路用) =====
         private static readonly string[] CaptionButtonPartNames =
         {
             "PART_MinimizeButton", "PART_MaximizeButton", "PART_RestoreButton", "PART_CloseButton",
         };
 
         /// <summary>
-        /// How many extra px to yield beyond the button Rect. The spec's hard constraint says "within the caption area, only when the X coordinate is not in the button zone
-        /// do we return HTTOPRIGHT/HTTOPLEFT" = the button's actual hit zone (nothing added), so this is 0.
-        /// No extra safety margin is needed: CaptionButtonRects above already rounds outward (top-left Floor, bottom-right Ceiling),
-        /// so at high DPI a half-pixel error widens the protected zone by at most 1px (better to yield 1px more than to steal 1px from a button).
-        /// The opposite error (protected zone shrinking 1px) cannot happen: Floor/Ceiling only rounds outward, never inward.
+        /// 掣 Rect 以外仲要讓路幾多 px。規格紅線寫嘅係「caption 區內只喺 X 坐標唔喺按鈕區時
+        /// 先回 HTTOPRIGHT/HTTOPLEFT」＝按鈕實際命中區（唔加料）,所以呢度係 0。
+        /// 唔使再加安全邊:上面 CaptionButtonRects 已經係向外取整（左上 Floor、右下 Ceiling）,
+        /// 高 DPI 下嘅半像素誤差最多只會令保護區闊 1px（寧願多讓 1px,都唔好搶咗掣 1px）。
+        /// 另一方向嘅誤差（保護區縮 1px）唔會發生:Floor/Ceiling 只會向外,唔會向內。
         /// </summary>
         private const int CaptionButtonSlackPx = 0;
 
@@ -252,9 +252,9 @@ namespace NotePadClone
         private (int Left, int Top, int Width, int Height, int State, double DpiX, double DpiY) _captionButtonKey;
 
         /// <summary>
-        /// Screen-coordinate Rects of the three caption buttons (measured from the visual tree, not hardcoded 32×32).
-        /// The layout only changes with "window position/size/DPI/maximized state", so cache with this key —
-        /// WM_NCHITTEST is sent continuously during mouse move, so the visual tree cannot be walked every time.
+        /// caption 三粒按鈕嘅 screen 座標 Rect(由視覺樹實測,唔係硬編 32×32)。
+        /// 版面只「窗口位置／尺寸／DPI／最大化狀態」變陣變,用呢個 key 快取——
+        /// WM_NCHITTEST  mouse move 期間會密密送,唔可以每次都行視覺樹。
         /// </summary>
         private (int Left, int Top, int Right, int Bottom)[] CaptionButtonRects(in RECT rect)
         {
@@ -280,7 +280,7 @@ namespace NotePadClone
                 }
                 catch (InvalidOperationException)
                 {
-                    // Visual tree not connected yet (very early/late): treat it as absent; must not crash WM_NCHITTEST.
+                    // 視覺樹未接好(極早／極晚):當佢唔存在,唔准炸 WM_NCHITTEST。
                 }
             }
 
@@ -289,7 +289,7 @@ namespace NotePadClone
             return _captionButtonRects;
         }
 
-        /// <summary>Whether the (screen) coordinate falls inside a caption button's actual Rect.</summary>
+        /// <summary>座標(screen)係唔係落喺 caption 按鈕嘅實際 Rect 內。</summary>
         private bool IsOverCaptionButton(in RECT rect, int x, int y)
         {
             foreach (var b in CaptionButtonRects(rect))
@@ -325,12 +325,15 @@ namespace NotePadClone
                 return;
             }
 
-            _viewModel?.DisposeConflictMonitor(); // Release all file watchers
+            _viewModel?.DisposeConflictMonitor(); // 釋放所有檔案 watcher
+            // 正常關窗（用戶已經逐個文件確認過）＝草稿全部唔再需要，清走免得下次開機誤報。
+            // 崩潰／被 kill 行唔到呢度——所以嗰啲情況草稿照留，重開就有得救。
+            _viewModel?.OnWindowClosedCleanup();
             base.OnClosing(e);
         }
 
         /// <summary>
-        /// Removes the WM_NCHITTEST hook when the window is destroyed (it would be destroyed with the hwnd anyway; explicit cleanup here).
+        /// 窗口銷毀時解除 WM_NCHITTEST hook(唔解除都會隨 hwnd 銷毀,呢度顯式清理).
         /// </summary>
         protected override void OnClosed(EventArgs e)
         {
@@ -340,8 +343,8 @@ namespace NotePadClone
         }
 
         /// <summary>
-        /// Fallback comparison against the on-disk baseline when focus returns to the window — a second safeguard for external-change detection (2)
-        /// (even if watcher events are lost, Activated is this fallback path).
+        /// 焦點回到窗口時兜底比對磁碟基線——外部改動偵測雙保險 ②
+        /// （watcher 事件丟失都有 Activated 呢條後備道路）。
         /// </summary>
         protected override void OnActivated(EventArgs e)
         {
@@ -357,7 +360,7 @@ namespace NotePadClone
         /// </summary>
         private void OnPreviewExecuted(object sender, ExecutedRoutedEventArgs e)
         {
-            // eliminate the remaining clipboard-blocking sources — WPF's built-in TextBox copy (Ctrl+C / right-click copy)
+            // Eliminate the remaining clipboard-blocking sources — WPF's built-in TextBox copy (Ctrl+C / right-click copy)
             // also calls OpenClipboard synchronously on the UI thread; any local clipboard-chain tool grabbing the lock freezes us ~0.5s.
             // Intercept in PreviewExecuted (pipeline stage, before the TextBox class handler), same as Cut, and
             // route the write through ClipboardWriter (a persistent STA worker thread) so the UI thread returns immediately.
@@ -372,7 +375,7 @@ namespace NotePadClone
 
                 // Markdown browse-mode body paragraphs/titles. WPF's built-in FlowDocumentScrollViewer
                 // copy calls Clipboard.SetDataObject synchronously on the UI thread — the same ~0.5s freeze
-                // that the TextBox fix above addressed. Route the FlowDocument selection's plain text through ClipboardWriter instead.
+                // Already fixed for TextBox. Route the FlowDocument selection's plain text through ClipboardWriter instead.
                 if (e.OriginalSource is FlowDocumentScrollViewer viewer && !viewer.Selection.IsEmpty)
                 {
                     ClipboardWriter.WriteText(viewer.Selection.Text);
@@ -409,20 +412,20 @@ namespace NotePadClone
             ClipboardWriter.WriteText(selected);
         }
 
-        // ===== Height sync for the [+] button at the far right of the tab strip =====
+        // ===== 分頁條最右端 [+] 按鈕嘅高度同步 =====
         //
-        // The requirement is "visually on the same row as the tabs, matching their height". The tab-strip height is not a constant (theme version, font scaling, DPI
-        // all affect it), so no hardcoded number: take the first TabItem container's ActualHeight as the [+] height,
-        // then re-follow on every SizeChanged (theme switch/scaling change/DPI change all stay aligned).
+        // 需求係「視覺上跟分頁同一條、貼齊高度」。分頁條嘅高度唔係一個常數（主題版本、字體縮放、DPI
+        // 都會影響），所以唔硬編數字：攞第一個 TabItem 容器嘅 ActualHeight 做 [+] 嘅高度，
+        // 之後每次 SizeChanged 再跟（換主題／改縮放／DPI 變都一樣貼齊）。
         //
-        // Why TabItem and not TabPanel: measured (Release-build visual-tree dump), MaterialDesign 4.9's
-        // TabControl template uses a plain StackPanel as the tab-strip items host (inside a ScrollViewer),
-        // not WPF's standard TabPanel — searching for TabPanel never finds anything. TabItem containers always exist on both sides,
-        // and its height is exactly the visual height of "the tab-strip row".
+        // 點解係 TabItem 而唔係 TabPanel：實測（Release build 視覺樹 dump）MaterialDesign 4.9 嘅
+        // TabControl 模板，分頁條 items host 係一個普通 StackPanel（喺 ScrollViewer 入面），
+        // 唔係 WPF 標準嘅 TabPanel——搵 TabPanel 永遠搵唔到。TabItem 容器兩邊都一定有，
+        // 而且佢嘅高度就係「分頁條嗰一行」嘅視覺高度。
         //
-        // Choosing this approach instead of changing TabControl's ControlTemplate: MaterialDesign's template content lives in the DLL's
-        // BAML, so overriding the whole template means rewriting ColorZone/ScrollViewer/selection indicator together, with a large regression surface;
-        // adding an extra column only adds things and leaves the existing tab behavior untouched.
+        // 揀呢個做法而唔改 TabControl 嘅 ControlTemplate：MaterialDesign 個模板內容喺 DLL 嘅
+        // BAML 度，整個模板覆蓋要連 ColorZone／ScrollViewer／選中指示一齊重寫，回歸面大；
+        // 外掛一欄只係加嘢，唔郁原有分頁行為。
 
         private TabItem? _tabStripItem;
 
@@ -431,7 +434,7 @@ namespace NotePadClone
             _tabStripItem = GetFirstTabItem();
             if (_tabStripItem is null)
             {
-                // Rare: the container is not generated yet at Loaded. Retry once on the next dispatcher cycle, without infinite retries.
+                // 罕見：Loaded 嗰刻容器仲未生成。下一個 dispatcher cycle 再試一次，唔無限重試。
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                 {
                     _tabStripItem = GetFirstTabItem();
@@ -446,7 +449,7 @@ namespace NotePadClone
             SyncAddTabButtonHeight();
         }
 
-        /// <summary>First tab container — if the generator cannot provide it, search the visual tree (both paths failing = null).</summary>
+        /// <summary>第一個分頁容器——生成器攞唔到就落視覺樹搵（兩條路都唔得＝null）。</summary>
         private TabItem? GetFirstTabItem()
             => EditorTabControl?.ItemContainerGenerator.ContainerFromIndex(0) as TabItem
                ?? FindVisualDescendant<TabItem>(EditorTabControl);
@@ -457,22 +460,22 @@ namespace NotePadClone
         private void SyncAddTabButtonHeight()
         {
             var height = _tabStripItem?.ActualHeight ?? 0;
-            // If the tab height is unavailable (0/container not generated), do not set Height; keep the button style's natural height so it never shrinks away.
+            // 攞唔到分頁高度（0／容器未生成）就唔設 Height，維持按鈕樣式本身嘅自然高度，唔會縮到冇。
             if (height > 0 && AddTabButton is not null)
             {
-                // Leave 6px of breathing room around the button (XAML Margin=2,6,4,6) so the rounded frame does not fill the whole row
+                // 按鈕四周留 6px 呼吸位（XAML Margin=2,6,4,6），圓角框唔食滿成行
                 AddTabButton.Height = Math.Max(20, height - 12);
-                // Right margin on the tab-strip scroll container — physically shortens the viewport so tabs cannot paint into
-                // the [+] area at any scroll position (Padding/Clip neither changes the UIA bounds — proven ineffective, abandoned). Only affects the 48px header row.
+                // 分頁條滾動容器右側 Margin——物理縮短視口，分頁任何滾動位置都繪唔入
+                // [+] 地盤（Padding/Clip 均不改變 UIA 界、實證無效，已棄）。只影響 48px header 行。
                 InsetTabStripBesidePlus();
             }
         }
 
         /// <summary>
-        /// MaterialDesign 4.9's tab-strip items host is a plain StackPanel inside a ScrollViewer
-        /// (proven from the visual tree). Give this ScrollViewer a right Margin = [+] measured width + margin + safety allowance,
-        /// so the tab area's right edge physically stops before the [+] left edge — zero overlap, no full-height white column (what shows under [+] is the TabControl background,
-        /// exactly like a browser tab strip's edge). Recomputed on SizeChanged.
+        /// MaterialDesign 4.9 分頁條 items host 係 ScrollViewer 入面一個普通 StackPanel
+        /// （視覺樹實證）。俾呢個 ScrollViewer 加右 Margin = [+] 實測寬＋margin＋安全餘量，
+        /// 分頁區右緣物理停喺 [+] 左緣之前——零重疊、無全高白欄（[+] 底下露出嘅係 TabControl 背景，
+        /// 同瀏覽器分頁條收線一模一樣）。跟住 SizeChanged 重算。
         /// </summary>
         private ScrollViewer? _tabStripScroller;
         private bool _insetHooked;
@@ -491,12 +494,12 @@ namespace NotePadClone
                 AddTabButton.SizeChanged += (_, _) => InsetTabStripBesidePlus();
             }
 
-            var inset = AddTabButton.ActualWidth + 16; // 32 + margin(2+4) + safety allowance
+            var inset = AddTabButton.ActualWidth + 16; // 32 + margin(2+4) + 安全餘量
             var m = scroller.Margin;
             if (Math.Abs(m.Right - inset) > 0.5)
                 scroller.Margin = new Thickness(m.Left, m.Top, inset, m.Bottom);
         }
-        /// <summary>Depth-first search of the visual tree for the first T (the root itself does not count).</summary>
+        /// <summary>視覺樹深度優先搵第一個 T（由 root 自己開始唔算）。</summary>
         private static T? FindVisualDescendant<T>(DependencyObject? root) where T : DependencyObject
         {
             if (root is null)
@@ -605,13 +608,13 @@ namespace NotePadClone
             if (_viewModel is null) throw new InvalidOperationException("View model is null.");
             if (_windowService is null) throw new InvalidOperationException("Window service is null.");
 
-            // Install the WM_NCHITTEST hook to widen the bottom-right diagonal resize hit band
-            // (WindowChrome's own ResizeBorderThickness=10 is too narrow to hit reliably).
+            // 安裝 WM_NCHITTEST hook 擴張右下角斜角 resize 命中帶
+            // (WindowsChrome 本身嘅 ResizeBorderThickness=10 太窄,難命中)。
             _windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
             _windowSource?.AddHook(WndProc);
 
             _windowService.SubscribeToWindowEvents(this);
-            // Also hook the original theme-switch event — in MD browse mode, table lines/separators/quote borders must follow the dark theme's colors.
+            // 掛埋原本嘅主題切換事件——MD 瀏覽模式嘅表格線／分隔線／引用邊框要跟夜間模式轉色。
             _viewModel.SwitchThemeAction = () =>
             {
                 _windowService.SwitchWindowTheme(this);
@@ -625,10 +628,10 @@ namespace NotePadClone
             _viewModel.OpenFileSelectionDialogHandler = () => OpenFileDialog(new OpenFileDialog());
             _viewModel.OpenSaveFileDialogHandler = () => OpenFileDialog(new SaveFileDialog());
 
-            // Top-level warnings use a native MessageBox with the main window as owner (it stays on top and blocks until the user handles it).
+            // 一級警告用原生 MessageBox＋以主窗口做 owner（遮得住、要人處理完先繼續到）。
             _viewModel.MainWindowHandleProvider = () => new WindowInteropHelper(this).Handle;
 
-            // "New-file defaults..." opens the default-settings panel (this window as Owner; applies the current theme; returns whether OK was pressed).
+            // 「新檔默認值設置…」彈出默認態面板（以本視窗為 Owner；套用目前主題；回傳有無按確定）。
             _viewModel.OpenDefaultSettingsHandler = () =>
             {
                 if (_settingsService is null)
@@ -647,13 +650,28 @@ namespace NotePadClone
             };
 
             // v1.2 mod: when toggling the sidebar, set the sidebar column width to 0 or restore it, fully reverting the editor to the v1.1 layout.
-            // same treatment for the right sidebar (the former status-bar toggle panel).
+            // same treatment for the right sidebar (原狀態欄開關面板).
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             ApplySidebarColumnWidth();
             ApplyRightSidebarColumnWidth();
 
-            // [+] button matches the tab-strip height (the first layout pass has completed, so TabItem can be measured).
+            // [+] 按鈕貼齊分頁條高度（版面已經行完第一次 layout，TabItem 實測得到）。
             HookAddTabButtonHeight();
+
+            // 啟動掃描 autosave 草稿——上次崩潰／被 kill 嘅未儲存內容喺呢度救返。
+            // 排喺 Background：等窗口出咗嚟先問，個模態框有個清楚嘅上下文（唔會阻住首次繪製）。
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                try
+                {
+                    _viewModel.RestoreDraftsOnStartup();
+                }
+                catch (Exception ex)
+                {
+                    // 恢復流程失敗唔准阻住開機（數據仍然喺 .draft 度，下次再試）——但一定要留低記錄。
+                    Services.ErrorLog.Append(ex);
+                }
+            }));
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

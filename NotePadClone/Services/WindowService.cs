@@ -56,10 +56,10 @@ namespace NotePadClone.Services
             window.Resources.MergedDictionaries.Clear();
             window.Resources.MergedDictionaries.Add(resourceDictionary);
 
-            // Accent-color fix: in dark mode BundledTheme(Dark, DeepPurple)'s accent brushes stay
-            // low-luminance purple (caret, selected tab text and underline all pick them up)—painful on black.
-            // The dark branch overrides these brushes at window level with a bright ice blue
-            // (same palette as AccentOutlinedButton); the light branch clears the overrides, back to app-level BundledTheme.
+            // 保護色修復：BundledTheme(Dark, DeepPurple) 嘅強調色 brush 喺夜間模式下依然係
+            // 低亮度紫（光標、選中分頁文字、選中下劃線全佢哋食）——黑底上睇壞眼。
+            // 夜間分支喺窗口層覆蓋呢組 brush 做亮冰藍（同 AccentOutlinedButton 一套色）；
+            // 白天分支還原（清空覆蓋，交返俾 app 層 BundledTheme）。
             if (viewModel.IsDarkTheme)
             {
                 var ice = (SolidColorBrush)new BrushConverter().ConvertFromString("#4FC3F7")!;
@@ -71,7 +71,7 @@ namespace NotePadClone.Services
             }
             else
             {
-                // Light mode: remove the window-level overrides and hand back to app-level BundledTheme (theme purple).
+                // 白天：移除窗口層覆蓋，交返俾 app 層 BundledTheme（主題紫）。
                 foreach (var key in new[] { "PrimaryHueMidBrush", "PrimaryHueMidForegroundBrush", "PrimaryHueLightBrush", "PrimaryHueDarkBrush" })
                 {
                     window.Resources.Remove(key);

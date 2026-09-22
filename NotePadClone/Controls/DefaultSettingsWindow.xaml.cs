@@ -7,8 +7,8 @@ using NotePadClone.Services;
 namespace NotePadClone.Controls
 {
     /// <summary>
-    /// Default-value settings window for new documents: lists every toggle (including the
-    /// right sidebar) and sets each one's default on/off for new windows; written to SettingsService only on OK.
+    /// 新檔默認值設置視窗 —— 列出所有滑動開關（含右側欄本身），
+    /// 每項設定「新開視窗時的默認 開/關」；按下「確定」才寫入 SettingsService。
     /// </summary>
     public partial class DefaultSettingsWindow : Window
     {
@@ -33,9 +33,9 @@ namespace NotePadClone.Controls
         }
 
         /// <summary>
-        /// This panel is fixed-size (ResizeMode=NoResize, ShowInTaskbar=False), so minimize/maximize
-        /// is meaningless; only Close is kept. Collapse the chrome template's named parts locally—
-        /// local values outrank style triggers, so MaterialDesignWindowChrome stays shared (no new template).
+        /// 呢個面板係固定大小（ResizeMode=NoResize、ShowInTaskbar=False），最小化／最大化冇意義，
+        /// 只保留右上角「關閉」。用 chrome 模板嘅具名部件喺本地收起——本地值嘅優先度高於樣式觸發，
+        /// 唔使另開一個 window template，MaterialDesignWindowChrome 繼續共用。
         /// </summary>
         public override void OnApplyTemplate()
         {
@@ -52,7 +52,7 @@ namespace NotePadClone.Controls
 
         private void OnOkClick(object sender, RoutedEventArgs e)
         {
-            // Persist ONLY on OK; Cancel/ESC discards. Multi-window safe: single file, last write wins (R4).
+            // Persist ONLY on OK; Cancel/ESC discards. Multi-window safe: single file, last write wins.
             _settings.DefaultDarkTheme = DarkThemeToggle.IsChecked == true;
             _settings.DefaultShowSidePanel = SidePanelToggle.IsChecked == true;
             _settings.DefaultBrowseMode = BrowseToggle.IsChecked == true;

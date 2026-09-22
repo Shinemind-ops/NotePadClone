@@ -12,37 +12,37 @@ using NotePadClone.DocumentModel;
 namespace NotePadClone.Services;
 
 /// <summary>
-/// File-content conflict detection — a separate mechanism from the v1.2.1 sidebar file-tree watcher (do not share or modify that one).
-/// Watches open documents that have a path for on-disk changes by external programs (git / other editors / sync, etc.).
+/// 文件內容衝突偵測——獨立於 v1.2.1 側欄檔案樹 watcher 嘅新機制（唔好共用、唔好改側欄嗰個）。
+/// 監視已開啟且有路徑嘅文件喺磁碟上被外部程式改動（git / 其他編輯器 / sync 等）。
 ///
-/// Two safeguards:
-/// (1) A per-file FileSystemWatcher catches external changes immediately;
-/// (2) Poll() (called by the VM on window Activated) compares against the baseline directly — a fallback for missed watcher events.
+/// 雙保險：
+/// ① 每文件 FileSystemWatcher 即時捕捉外來改動；
+/// ② Poll()（窗口 Activated 時由 VM 調用）直接比對基線——watcher 事件丟失嘅兜底。
 ///
-/// Self-trigger guard (classic pitfall): after this app's own Save/Save-As, OnSelfSaved() must be called — it updates the disk baseline
-/// and opens a 1-second ignore window, so our own writes do not trigger our own conflict warning.
+/// 自激防護（經典坑）：本 app 自己 Save/另存之後必須調用 OnSelfSaved()——即刻更新磁碟基線
+/// ＋開 1 秒忽略窗口，自己嘅寫入唔會彈自己嘅衝突警告。
 ///
-/// Touch (timestamp-only change, content unchanged): identical hash → silently update the baseline, no dialog.
-/// No external change: nothing happens, zero interruption.
-/// Duplicate events while a warning is open: coalesced (one file never stacks a second dialog).
+/// 觸摸（touch 只改時間戳、內容唔變）：雜湊相同 → 靜默更新基線，唔彈窗。
+/// 冇外部改動：一切照舊，零打擾。
+/// 警告開緊期間嘅重複事件：合併（同一文件唔會疊第二個警告窗）。
 ///
-/// R5/R6 generation guard: one check spans a long time from "queued → background compare → back to the UI thread to decide whether to prompt",
-/// during which the user may already have resolved the conflict (OnResolved catches up the baseline). That background conclusion is a "stale conclusion" computed on the old baseline,
-/// and on return WarningShowing is already false, so a second warning is wrongly raised (observed: the Activated Poll caused by the Save-As dialog
-/// added an extra prompt after every resolution). So each baseline carries a generation number, recorded at the instant before the compare,
-/// and a mismatched generation on return means stale — silently discarded (a real conflict is caught again by the next event / Activated Poll).
+/// 世代防護：一次檢查由「排隊 → 背景比對 → 返 UI 線程決定彈唔彈」跨越大段時間，
+/// 期間用戶可能已經解決咗衝突（OnResolved 追平基線）。嗰個背景結論係喺舊基線上算出嚟嘅「過期結論」，
+/// 返到嚟嗰陣 WarningShowing 已經係 false，就會誤彈第二個警告（實測：另存對話框引起嘅 Activated Poll
+/// 令每次解決之後都多彈一個）。所以基線每次都帶一個世代號，檢查喺比對前一刻記低，
+/// 返嚟世代唔啱＝過期，靜默作廢（真衝突下次事件／Activated Poll 會再捉）。
 ///
-/// Red line: any read/compare/open-watcher exception is caught and degraded to "no dialog"; it must never crash the main flow.
+/// 紅線：任何讀檔/比對/開 watcher 異常一律捕獲降級為「唔彈窗」，唔准炸主流程。
 /// </summary>
 public sealed class DocumentConflictMonitor
 {
-    /// <summary>Window after our own Save during which that file's events are ignored — together with the baseline update this forms the double self-trigger guard.</summary>
+    /// <summary>自己 Save 之後忽略該文件事件嘅窗口——同「更新基線」組成雙重自激防護。</summary>
     private static readonly TimeSpan SelfSaveIgnoreWindow = TimeSpan.FromSeconds(1);
 
-    /// <summary>R6: retry delay for an "inconclusive" result (file unreadable).</summary>
+    /// <summary>「結論唔確定」（讀唔到檔）嘅重試延遲。</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>R6: maximum retries for the same run — prevents infinite retries while the file stays unreadable.</summary>
+    /// <summary>同一代價下最多重試幾次——防止檔長期讀唔到時無限重試。</summary>
     private const int MaxRetries = 4;
 
     private sealed class Entry
@@ -51,27 +51,27 @@ public sealed class DocumentConflictMonitor
         public string FilePath = string.Empty;
         public long Length;
         public DateTime LastWriteUtc;
-        public string? Hash;            // Baseline: SHA-256 hex of the on-disk file content
-        public bool HasBaseline;        // R1: baseline captured successfully (failure from a locked file at open time → deferred re-capture)
+        public string? Hash;            // 基線：磁碟檔案內容嘅 SHA-256 hex
+        public bool HasBaseline;        // 基線已成功捕獲（開檔時檔被鎖而失敗 → 延後補捕）
         public FileSystemWatcher? Watcher;
-        public bool PendingCheck;       // Event coalescing: at most one check queued per file at a time
-        public bool WarningShowing;     // Primary warning is open (a second one must not stack)
-        public DateTime IgnoreUntilUtc; // Self-trigger guard ignore window
-        public int Generation;          // R5: baseline generation — incremented on every baseline catch-up
-        public int RetryCount;          // R6: "inconclusive" retry count (bounded)
-        public bool RetryScheduled;     // R6: a delayed retry is already scheduled (avoids stacking several)
+        public bool PendingCheck;       // 事件合併：每個文件同時只排一個檢查
+        public bool WarningShowing;     // 一級警告已開緊（唔准疊第二個）
+        public DateTime IgnoreUntilUtc; // 自激防護忽略窗口
+        public int Generation;          // 基線世代——每次追平基線 ++
+        public int RetryCount;          // 「結論唔確定」重試次數（有界）
+        public bool RetryScheduled;     // 已排緊一次延遲重試（避免疊多個）
     }
 
     private readonly Dictionary<IDocument, Entry> _entries = new();
     private readonly Dispatcher _dispatcher;
 
-    /// <summary>Raised on the UI thread after a confirmed conflict (on-disk content truly differs); only one file at a time.</summary>
+    /// <summary>確認衝突（磁碟內容真係唔同）後喺 UI 線程觸發，一次只會有一個文件。</summary>
     public event Action<IDocument>? ConflictDetected;
 
     public DocumentConflictMonitor()
         => _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
-    /// <summary>A document with a path starts being monitored (after open / Save-As). Records the disk baseline and attaches a per-file watcher.</summary>
+    /// <summary>一個有路徑嘅文件開始被監視（打開／另存之後）。記低磁碟基線＋掛 per-file watcher。</summary>
     public void Register(IDocument document)
     {
         if (document is null || _entries.ContainsKey(document))
@@ -81,14 +81,14 @@ public sealed class DocumentConflictMonitor
             return;
 
         var entry = new Entry { Document = document, FilePath = path };
-        // R1: do not give up silently — register first; even if baseline capture fails (locked file / IO error) it stays in the monitor table,
-        // so a later Activated Poll / OnSelfSaved captures the baseline and detects this registration. The watcher starts only on success.
+        // 唔准靜默放棄——先登記，即使基線捕獲失敗（檔被鎖/IO 異常）都留喺監視表，
+        // 之後 Activated Poll／OnSelfSaved 會補捕基線並偵測到呢次註冊。成功先開 watcher。
         _entries[document] = entry;
         if (TryCaptureBaseline(entry))
             StartWatcher(entry);
     }
 
-    /// <summary>Document closed / removed from the window — stop monitoring.</summary>
+    /// <summary>文件關閉／移出窗口——停止監視。</summary>
     public void Unregister(IDocument document)
     {
         if (document is null || !_entries.Remove(document, out var entry))
@@ -97,8 +97,8 @@ public sealed class DocumentConflictMonitor
     }
 
     /// <summary>
-    /// Must be called after this app's own Save / Save-As: catches the disk baseline up (including path changes) and calibrates the ignore window.
-    /// Our own writes trigger watcher events; with this, they are not treated as external conflicts and warned about.
+    /// 本 app 自己 Save / 另存之後必須調用：追平磁碟基線（含路徑變更）、校準忽略窗口。
+    /// 自己嘅寫入會觸發 watcher 事件；有咗呢個，唔會當外部衝突彈警告。
     /// </summary>
     public void OnSelfSaved(IDocument document)
     {
@@ -106,7 +106,7 @@ public sealed class DocumentConflictMonitor
             return;
         if (!_entries.TryGetValue(document, out var entry))
         {
-            Register(document); // e.g. first Save-As: goes from "untitled" to having a path
+            Register(document); // 例如第一次另存：由「未命名」變成有路徑
             return;
         }
 
@@ -117,21 +117,21 @@ public sealed class DocumentConflictMonitor
         var pathChanged = !string.Equals(entry.FilePath, path, StringComparison.OrdinalIgnoreCase);
         entry.FilePath = path;
         entry.IgnoreUntilUtc = DateTime.UtcNow + SelfSaveIgnoreWindow;
-        // R5: self-save is a form of baseline catch-up — bump the generation immediately so any in-flight check holding an old conclusion invalidates itself.
+        // 自存＝追平基線嘅一種——即刻轉世代，令進行緊、揸住舊結論嘅檢查自行作廢。
         BumpGeneration(entry);
         if (pathChanged)
-            StopWatcher(entry); // the old path no longer belongs to this document
+            StopWatcher(entry); // 舊路徑唔再係呢個文件嘅歸屬
         if (TryCaptureBaseline(entry))
         {
-            entry.PendingCheck = false; // do not run a check for this, our own write
+            entry.PendingCheck = false; // 唔好對今次自己寫入做檢查
             if (pathChanged)
-                StartWatcher(entry);    // start monitoring the new path
+                StartWatcher(entry);    // 新路徑開始監視
         }
     }
 
     /// <summary>
-    /// Fallback check (window Activated): compares against the baseline directly. Skips the ignore window — the self-trigger guard is already ensured by the baseline update,
-    /// so Poll must not miss a real external change because of that 1 second.
+    /// 兜底檢查（窗口 Activated）：直接比對基線。略過忽略窗口——自激防護已經由「更新基線」保證，
+    /// Poll 唔應該因為嗰 1 秒而錯過真外來改動。
     /// </summary>
     public void Poll(IDocument document)
     {
@@ -139,23 +139,23 @@ public sealed class DocumentConflictMonitor
             return;
         if (!_entries.TryGetValue(document, out var entry))
         {
-            // R1: a file whose registration silently failed at open time (orphan) → re-register via the Activated fallback and check it on the spot.
+            // 開檔時登記靜默失敗咗嘅文件（孤魂）→ Activated 兜底補登記，並即場檢查。
             Register(document);
             if (!_entries.TryGetValue(document, out entry))
-                return; // still cannot register (no path / file does not exist): nothing to do, try again next time
+                return; // 仍然唔可以登記（無路徑/檔案唔存在）：冇嘢可以做，下次再試
         }
         TriggerCheck(entry, bypassIgnore: true);
     }
 
-    /// <summary>After the conflict is handled (reload / save / Save-As then reload, whichever completes): clear the warning state and catch the baseline up to disk.</summary>
+    /// <summary>衝突處理完（重新整理／儲存／另存新檔並重新整理 任一完成）之後：收返警告狀態、基線追平磁碟。</summary>
     public void OnResolved(IDocument document)
     {
         if (document is null || !_entries.TryGetValue(document, out var entry))
             return;
         entry.WarningShowing = false;
         entry.PendingCheck = false;
-        // R5: the conflict is handled = the world has changed. Bump the generation immediately so checks started during "the warning / the Save-As dialog"
-        // and holding an old-baseline conclusion invalidate themselves on return — they must not raise a second warning after this point.
+        // 衝突已處理完＝世界已變。世代即刻轉，令「警告期間／另存對話框期間」出發、
+        // 住舊基線結論嘅檢查返嚟時自動作廢——唔准佢喺呢度之後再彈第二個警告。
         BumpGeneration(entry);
         var path = document.Metadata.FilePath;
         if (string.IsNullOrEmpty(path))
@@ -164,7 +164,7 @@ public sealed class DocumentConflictMonitor
         TryCaptureBaseline(entry);
     }
 
-    /// <summary>Window closing: stop all watchers and clear the registrations.</summary>
+    /// <summary>窗口關閉：停止所有 watcher、清空登記。</summary>
     public void DisposeAll()
     {
         foreach (var entry in _entries.Values)
@@ -172,9 +172,9 @@ public sealed class DocumentConflictMonitor
         _entries.Clear();
     }
 
-    // ===== Internals =====
+    // ===== 內部 =====
 
-    /// <summary>Event-coalescing entry point (always on the UI thread). Watcher events inside the ignore window are dropped; Poll is unaffected.</summary>
+    /// <summary>事件合併入口（一律 UI 線程）。忽略窗口內嘅 watcher 事件直接丟棄；Poll 唔受影響。</summary>
     private void TriggerCheck(Entry entry, bool bypassIgnore = false)
     {
         if (!bypassIgnore && entry.IgnoreUntilUtc > DateTime.UtcNow)
@@ -182,14 +182,14 @@ public sealed class DocumentConflictMonitor
         if (entry.PendingCheck)
             return;
         entry.PendingCheck = true;
-        _ = CheckEntryAsync(entry); // fire-and-forget; exception-guarded internally, must never throw out
+        _ = CheckEntryAsync(entry); // fire-and-forget；內含異常防護，唔准拋出去
     }
 
     private async Task CheckEntryAsync(Entry entry)
     {
         try
         {
-            // R5: baseline generation used for this compare (read on the background thread at the instant before comparing — see below).
+            // 今次比對用嘅基線世代（喺背景線程、比對前一刻讀——見下面）。
             var generation = 0;
             var inconclusive = false;
             bool conflict;
@@ -197,17 +197,17 @@ public sealed class DocumentConflictMonitor
             {
                 conflict = await Task.Run(() =>
                 {
-                    // R1: baseline not captured (failed because the file was locked at open) → capture before checking. Comparison is possible only once captured;
-                    // capture failure = inconclusive (not "unchanged"), so the caller schedules a retry.
+                    // 基線未捕（開檔時檔被鎖而失敗）→ 檢查前補捕。補到先有得比對；
+                    // 補唔到＝結論唔確定（唔係「冇變」），交返上層安排重試。
                     if (!entry.HasBaseline && !TryCaptureBaseline(entry))
                     {
                         inconclusive = true;
                         return false;
                     }
-                    // R5: the generation must be read at the instant before the compare so the conclusion has the correct generation identity:
-                    // any later baseline catch-up (generation bump) then marks this conclusion as stale.
+                    // 世代要喺「比對前一刻」讀，結論先至有正確嘅世代身份：
+                    // 之後任何一次追平基線（＋世代）都會令呢個結論被判定為過期。
                     generation = Volatile.Read(ref entry.Generation);
-                    // R6: file unreadable (an external program still holds it / permissions / being replaced) → inconclusive.
+                    // 讀唔到檔（外部程式仲揸住個檔／權限／正被替換）→ 結論唔確定。
                     if (!TryCompareWithDisk(entry, out var rr))
                     {
                         inconclusive = true;
@@ -219,27 +219,27 @@ public sealed class DocumentConflictMonitor
             catch
             {
                 inconclusive = true;
-                conflict = false; // Red line: no dialog. But it is inconclusive and must not be silently discarded as "no conflict"
+                conflict = false; // 紅線：唔彈窗。但結論唔確定，唔可以當「冇衝突」咁靜默丟棄
             }
 
             if (inconclusive)
             {
                 entry.PendingCheck = false;
-                // R6: this result is inconclusive (observed: an external writer still holds the file → IOException).
-                // It must not be dismissed as "no conflict" — the remaining watcher events for the same write were already coalesced by PendingCheck,
-                // so nobody asks again and detection silently dies (= the R6 "protection lost" symptom). Hence one bounded delayed retry is scheduled.
+                // 呢次結論唔確定（實測：外部寫入者仍揸住個檔 → IOException）。
+                // 唔可以當「冇衝突」就算——同一次寫入嘅其餘 watcher 事件已經畀 PendingCheck 合併掉，
+                // 冇人會再嚟問，偵測就咁靜默失效（＝「保護失效」症狀）。所以排一次有界延遲重試。
                 ScheduleRetry(entry);
                 return;
             }
-            entry.RetryCount = 0; // a definite result this time, reset the retry budget
+            entry.RetryCount = 0; // 呢次有確定結論，重試額度歸零
             if (!conflict)
             {
-                entry.PendingCheck = false; // R2: the no-conflict exit must reset this, otherwise later real changes are swallowed forever
+                entry.PendingCheck = false; // 無衝突出口必須復位，否則後續真改動被永久吞掉
                 return;
             }
-            // R5/R6: stale-conclusion exit — between the compare and here the baseline was caught up (OnResolved / OnSelfSaved / re-capture),
-            // so this conflict was computed on an old baseline. Discard it silently, no dialog, only reset PendingCheck
-            // (the real conflict is still on disk and is caught again by the next watcher event / Activated Poll).
+            // 過期結論出口——比對之後、呢度之前，基線畀人追平過（OnResolved／OnSelfSaved／補捕）
+            // ＝呢個 conflict 係喺舊基線上算出嚟嘅。靜默作廢，唔准彈窗，只復位 PendingCheck
+            // （真衝突仍然喺磁碟度，下一個 watcher 事件／Activated Poll 會再捉到）。
             if (Volatile.Read(ref entry.Generation) != generation)
             {
                 entry.PendingCheck = false;
@@ -247,65 +247,65 @@ public sealed class DocumentConflictMonitor
             }
             if (entry.WarningShowing)
             {
-                entry.PendingCheck = false; // coalescing exit: no second dialog stacks, but later events can re-enter the check
+                entry.PendingCheck = false; // 合併出口：唔疊第二個窗，但以後事件仍可重新入檢
                 return;
             }
             if (!_entries.ContainsKey(entry.Document))
             {
-                entry.PendingCheck = false; // document already unregistered: the entry is about to be invalid, reset to avoid a leftover
+                entry.PendingCheck = false; // 文件已登出：entry 快將失效，復位以防殘留
                 return;
             }
             entry.WarningShowing = true;
             entry.PendingCheck = false;
-            ConflictDetected?.Invoke(entry.Document); // the await resumes back on the UI thread
+            ConflictDetected?.Invoke(entry.Document); // await 續上返 UI 線程
         }
         catch
         {
-            entry.PendingCheck = false; // red line: must never crash the main flow
+            entry.PendingCheck = false; // 紅線：唔准炸主流程
         }
     }
 
     /// <summary>
-    /// Baseline comparison (runs on a background thread, pure file IO):
-    /// (1) LastWrite+Length both equal → unchanged;
-    /// (2) changed → hash the whole on-disk file; equal to the baseline = touch changed only the timestamp → silently update the baseline (no dialog);
-    /// (3) hash differs → real conflict.
-    /// Returns false = "inconclusive" (file unreadable), which is distinct from conflict=false (definitely unchanged) — the caller must retry.
+    /// 基線比對（背景線程跑，純檔案 IO）：
+    /// ① LastWrite+Length 齊同 → 冇變；
+    /// ② 有變 → 計磁碟全檔雜湊；同基線相同＝touch 只改時間戳 → 靜默更新基線（唔彈窗）；
+    /// ③ 雜湊唔同 → 真衝突。
+    /// 回傳 false＝「結論唔確定」（讀唔到檔），同 conflict=false（確定冇變）係兩件事——呼叫方要重試。
     /// </summary>
     private static bool TryCompareWithDisk(Entry entry, out bool conflict)
     {
         conflict = false;
         var path = entry.FilePath;
         if (!File.Exists(path))
-            return true; // file deleted: definitely nothing to prompt (baseline kept; detected again naturally when the path reappears)
+            return true; // 檔案被刪走：確定冇嘢好彈（基線保留，路徑複現時自然再偵測到）
 
         try
         {
             var fi = new FileInfo(path);
             fi.Refresh();
             if (fi.LastWriteTimeUtc == entry.LastWriteUtc && fi.Length == entry.Length)
-                return true; // fast path: definitely unchanged
+                return true; // 快速路徑：確定冇變
 
             var hash = ComputeFileHash(path);
             if (string.Equals(hash, entry.Hash, StringComparison.Ordinal))
             {
                 entry.Length = fi.Length;
                 entry.LastWriteUtc = fi.LastWriteTimeUtc;
-                return true; // touch (timestamp only, same content): silently catch up the baseline
+                return true; // touch（只改時間戳，內容一樣）：靜默追平基線
             }
             conflict = true;
             return true;
         }
         catch
         {
-            return false; // unreadable (an external writer holds the file / permissions): inconclusive, hand back to the caller to retry
+            return false; // 讀唔到（外部寫入者揸住個檔／權限）：唔確定，交返上層重試
         }
     }
 
     /// <summary>
-    /// R6: the file must be opened for reading with FileShare.ReadWrite | FileShare.Delete —
-    /// the default File.ReadAllBytes requires FileShare.Read (i.e. rejects other writers),
-    /// so it throws IOException the moment an external program is writing, making a real conflict pass as "unchanged" and go unreported.
+    /// 一定要用 FileShare.ReadWrite | FileShare.Delete 開檔讀——
+    /// 預設 File.ReadAllBytes 要求 FileShare.Read（即係拒收其他寫入者），
+    /// 外部程式寫緊檔嗰一刻就會 IOException，令真衝突被當成「冇變」而靜默漏報。
     /// </summary>
     private static string? ComputeFileHash(string path)
     {
@@ -314,7 +314,7 @@ public sealed class DocumentConflictMonitor
         return Convert.ToHexString(SHA256.HashData(fs));
     }
 
-    /// <summary>Records the baseline (LastWrite + Length + content hash). Failure (locked file, permissions, file gone, etc.) → false.</summary>
+    /// <summary>記低基線（LastWrite + Length + 內容雜湊）。失敗（檔被鎖、權限、檔案消失等）→ false。</summary>
     private static bool TryCaptureBaseline(Entry entry)
     {
         entry.HasBaseline = false;
@@ -329,7 +329,7 @@ public sealed class DocumentConflictMonitor
             entry.Hash = ComputeFileHash(entry.FilePath);
             entry.HasBaseline = entry.Hash is not null;
             if (entry.HasBaseline)
-                BumpGeneration(entry); // R5: baseline catch-up = generation bump (in-flight checks invalidate their stale conclusions accordingly)
+                BumpGeneration(entry); // 基線追平＝世代 ++（進行緊嘅檢查據此作廢過期結論）
             return entry.HasBaseline;
         }
         catch
@@ -339,8 +339,8 @@ public sealed class DocumentConflictMonitor
     }
 
     /// <summary>
-    /// R6: on an inconclusive result (file unreadable) schedule one short-delay retry. Bounded (RetryCount) — if the file stays unreadable, give up
-    /// and leave it to watcher events / Activated Poll; never retry forever.
+    /// 結論唔確定（讀唔到檔）時排一次短延遲重試。有界（RetryCount）——檔長期讀唔到就放手，
+    /// 交返 watcher 事件／Activated Poll 兜底，唔會無限重試。
     /// </summary>
     private void ScheduleRetry(Entry entry)
     {
@@ -358,14 +358,14 @@ public sealed class DocumentConflictMonitor
                     entry.RetryScheduled = false;
                     if (!_entries.ContainsKey(entry.Document))
                         return;
-                    TriggerCheck(entry, bypassIgnore: true); // retries are unaffected by the self-trigger ignore window (consistent with Poll)
+                    TriggerCheck(entry, bypassIgnore: true); // 重試唔受自激忽略窗口影響（同 Poll 一致）
                 }));
             }
-            catch { /* red line: a background thread must not throw — if the Dispatcher is already shut down, drop it */ }
+            catch { /* 紅線：背景線程唔准拋——Dispatcher 已關就當作罷 */ }
         });
     }
 
-    /// <summary>R5: baseline generation bump. A check records the generation on start; a mismatch on return means the conclusion is stale and is discarded silently.</summary>
+    /// <summary>基線世代 ++。檢查出發時記低世代，返嚟唔啱＝結論已過期，靜默作廢。</summary>
     private static void BumpGeneration(Entry entry) => Interlocked.Increment(ref entry.Generation);
 
     private void StartWatcher(Entry entry)
@@ -382,7 +382,7 @@ public sealed class DocumentConflictMonitor
                 InternalBufferSize = 64 * 1024,
             };
             watcher.Changed += OnDiskEvent;
-            watcher.Created += OnDiskEvent; // external "file replace" = delete + recreate
+            watcher.Created += OnDiskEvent; // 外部「替換檔案」= 刪除＋重建
             watcher.Deleted += OnDiskEvent;
             watcher.Renamed += OnDiskEvent;
             watcher.EnableRaisingEvents = true;
@@ -390,7 +390,7 @@ public sealed class DocumentConflictMonitor
         }
         catch
         {
-            // watcher start failure (permissions / network drive, etc.) → the Activated fallback check still works, degrade silently.
+            // 開 watcher 失敗（權限/網絡盤等）→ Activated 兜底檢查仍然有效，靜默降級。
         }
     }
 
@@ -399,12 +399,12 @@ public sealed class DocumentConflictMonitor
         if (entry.Watcher is null)
             return;
         try { entry.Watcher.EnableRaisingEvents = false; }
-        catch { /* ignore */ }
+        catch { /* 唔理 */ }
         entry.Watcher.Dispose();
         entry.Watcher = null;
     }
 
-    /// <summary>watcher thread → marshals the TriggerCheck back onto the UI thread (event coalescing happens there).</summary>
+    /// <summary>watcher 線程 → 甩返入 UI 線程嘅 TriggerCheck（事件合併喺嗰度做）。</summary>
     private void OnDiskEvent(object sender, FileSystemEventArgs e)
     {
         foreach (var kvp in _entries)

@@ -35,31 +35,31 @@ public static class MarkdownToFlowDocument
     private static readonly Brush CodeBackground = new SolidColorBrush(Color.FromArgb(0x24, 0x00, 0x00, 0x00));
     private static readonly Brush LinkColor = new SolidColorBrush(Color.FromRgb(0x1E, 0x88, 0xE5));
 
-    // These two are the "line" colors: table border/grid lines, heading underline, horizontal rule (SubtleBorder) and quote border (QuoteAccent).
-    // Previously fixed black (even with alpha): a black line on a dark background is camouflage, i.e. no line. Now follows the app's dark-mode toggle.
+    // 呢兩支係「線」——表格外框／格線、標題底線、水平分隔線（SubtleBorder）同引用邊框（QuoteAccent）。
+    // 原本固定用黑（哪怕帶 alpha）：深色底上黑線＝保護色，即係冇線。改為跟 app 夜間模式開關。
     private static readonly Color SubtleBorderLight = Color.FromArgb(0x33, 0x00, 0x00, 0x00);
     private static readonly Color SubtleBorderDark = Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF);
     private static readonly Color QuoteAccentLight = Color.FromArgb(0x60, 0x95, 0x75, 0xCD); // Theme purple
-    private static readonly Color QuoteAccentDark = Color.FromArgb(0xB0, 0xCE, 0x93, 0xD8); // one step lighter, visible on dark backgrounds
+    private static readonly Color QuoteAccentDark = Color.FromArgb(0xB0, 0xCE, 0x93, 0xD8); // 淺一級，深底先睇得見
 
-    // Shared instances (identity preserved): ApplyTheme mutates Color directly, so already-rendered browse-mode documents recolor immediately,
-    // with no re-render (re-rendering large tables would violate the non-blocking constraints).
-    // Initial value is dark: App.xaml always starts in Dark; ApplyTheme corrects it from the actual toggle when the window is Loaded.
+    // 共用實例（唔換 identity）：ApplyTheme 直接改 Color，已掛出嘅瀏覽模式文檔即刻變色，
+    // 唔使重新渲染（大表重新渲染會撞返非阻塞紅線）。
+    // 初值＝深色：App.xaml 開機一定係 Dark，窗口 Loaded 時 ApplyTheme 再按實際開關校正。
     private static readonly SolidColorBrush SubtleBorder = new(SubtleBorderDark);
     private static readonly SolidColorBrush QuoteAccent = new(QuoteAccentDark);
 
-    /// <summary>Resets the "line" colors from the app's current dark-mode toggle (dark = inverted). Called from the window's theme-changed event.</summary>
+    /// <summary>跟 app 現有夜間模式開關重設「線」嘅色值（深色＝反白）。由窗口嘅主題切換事件呼叫。</summary>
     public static void ApplyTheme(bool isDarkTheme)
     {
         SubtleBorder.Color = isDarkTheme ? SubtleBorderDark : SubtleBorderLight;
         QuoteAccent.Color = isDarkTheme ? QuoteAccentDark : QuoteAccentLight;
     }
 
-    // Cell TextBox uses a minimal template (Border + PART_ContentHost, no chrome).
-    // The full implicit MaterialDesign TextBox template (border/validation visuals/animations) makes each cell cost ~6ms to measure —
-    // 1500 cells → probes measured FixTableColumnWidths freezing 9.4s plus attach freezing 5.5s. This template drops per-cell layout to the µs range.
-    // The TextBox type is unchanged (per-cell Ctrl+C native selection still works), glyphs and text rendering unchanged — only the visual chrome is gone,
-    // and cells were already BorderThickness=0/transparent, so there is no visual change.
+    // 儲存格 TextBox 用極簡模板（Border + PART_ContentHost，無 chrome）。
+    // App 隱式 MaterialDesign TextBox 樣式嘅完整模板（外框/驗證視覺/動畫）令每格量度要 ~6ms——
+    // 1500 格 → 探針實測 FixTableColumnWidths 凍 9.4s + attach 凍 5.5s。呢個模板將每格排版跌到 µs 級。
+    // TextBox 型別唔變（單格 Ctrl+C 原生選取照舊）、字形同文字渲染唔變——淨係冇咗外觀 chrome，
+    // 而儲存格本身早已 BorderThickness=0/背景透明，視覺零變化。
     private static readonly ControlTemplate SlimTextBoxTemplate = BuildSlimTextBoxTemplate();
 
     private static ControlTemplate BuildSlimTextBoxTemplate()
@@ -68,7 +68,7 @@ public static class MarkdownToFlowDocument
         border.SetValue(Border.BorderThicknessProperty, new Thickness(0));
         border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
         var host = new FrameworkElementFactory(typeof(ScrollViewer));
-        host.Name = "PART_ContentHost"; // TextBox finds its content host by this name; without it no text is drawn
+        host.Name = "PART_ContentHost"; // TextBox 靠呢個名搵內容宿主，冇咗就唔會畫文字
         host.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
         host.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
         host.SetValue(ScrollViewer.FocusableProperty, false);
@@ -78,19 +78,19 @@ public static class MarkdownToFlowDocument
         return template;
     }
 
-    // ===== Work-unit cost model (render progress + small/large file split) =====
-    // One table cell = CellUnitCost units (TextBox construction is the costliest part — a 600-cell table takes seconds to render);
-    // Non-table blocks = BlockUnitCost × block/line count (paragraphs, headings, code, etc. are much cheaper to build).
+    // ===== 工作單元成本模型（計渲染進度 + 大細檔分流） =====
+    // 表格一格 = CellUnitCost 單元（TextBox 構築係最貴嘅部分——600 格線級別成個 render 要幾秒）;
+    // 非表格區塊 = BlockUnitCost × 區塊/行數（段落、標題、代碼等構築平好多）。
     internal const int CellUnitCost = 5;
     internal const int BlockUnitCost = 1;
 
-    /// <summary>Total work units ≤ this value builds synchronously in one shot (near-instant, no flicker, no progress bar), no incremental path.
-    /// The value choice and calibration measurements are recorded in the design notes (with CellUnitCost=5 = ~60 cells still near-instant;
-    /// measured ~40-60ms for a 60-cell headless synchronous render, still < 0.3s in a real window with layout);</summary>
+    /// <summary>總工作單元 ≤ 呢個數就一次過同步構建（近即時、零閃爍、無進度條），唔行分段。
+    /// 數值揀法同實測校準（以 CellUnitCost=5 計 = 約 60 格線內同步即時;
+    /// 實測 60 格 headless 同步 render ~40-60ms,真窗加排版仍 < 0.3s）;</summary>
     internal const int IncrementalThresholdUnits = 300;
 
     /// <summary>Render Markdown text into a new FlowDocument (a fresh instance on every call).
-    /// Now uses a "plan → build" two-phase approach with output identical to before — small files, tests and exception fallback all go through this entry point.</summary>
+    /// 已改為「計劃→構築」兩段式而輸出同以前完全一樣——小檔同步構建、測試同異常降級都行呢個入口。</summary>
     public static FlowDocument Render(string markdown)
     {
         var doc = CreateDocument();
@@ -100,30 +100,30 @@ public static class MarkdownToFlowDocument
         return doc;
     }
 
-    /// <summary>Creates the empty document skeleton (for incremental rendering the empty document is attached to the viewer up front, then blocks are inserted one by one).</summary>
+    /// <summary>建立空文檔骨架（分段增量時個空文檔預先掛畀 viewer，區塊續個插入）。</summary>
     internal static FlowDocument CreateDocument() => new()
     {
         PagePadding = new Thickness(20, 12, 20, 12),
         FontSize = 14,
     };
 
-    /// <summary>Estimates the total render work units (parsing only, very cheap) — used by Document to decide whether to render incrementally.</summary>
+    /// <summary>預估渲染工作單元總數（純解析，好平）——Document 用嚟決定行唔行分段。</summary>
     internal static int EstimateRenderUnits(string markdown) => Plan(markdown).Sum(s => s.Cost);
 
-    /// <summary>Small/large file split — above the threshold render incrementally, otherwise use the old synchronous Render (instant).</summary>
+    /// <summary>大細檔分流——大過阈值先行分段增量，否則就用舊版同步 Render（即時）。</summary>
     internal static bool ShouldRenderIncrementally(string markdown)
         => EstimateRenderUnits(markdown) > IncrementalThresholdUnits;
 
-    // ===== Incremental segmented rendering =====
+    // ===== 分段增量渲染 =====
 
     /// <summary>
-    /// Builds the same markdown incrementally into an existing (empty) FlowDocument canvas.
-    /// - Block units: paragraphs/headings/code/quotes/lists/rules inserted one block at a time; tables inserted row by row (each row = columnCount TextBoxes);
-    /// - Each batch awaits a gate (production = Dispatcher.Yield(Background), letting the UI breathe — scrollable, clickable, progress bar animates;
-    ///   tests can inject a no-op gate to run the whole thing synchronously);
-    /// - Progress = completed units / total units, rising monotonically 0→1 (the small-file fast path jumps straight to 1.0);
-    /// - ct is checked between each block/table row and stops immediately on cancel (tab switch/new file/re-render);
-    /// - The built structure is 100% identical to synchronous Render (no regression from the three v1.4.3 table fixes).
+    /// 將同一個 markdown 分段增量構築入一個已有（空）嘅 FlowDocument 畫布。
+    /// ・區塊單位：段落/標題/代碼/引用/列表/分隔線逐塊插入；表格「逐行」插入（每行 = columnCount 個 TextBox）；
+    /// ・每批之間 await 閘道（生產環境 = Dispatcher.Yield(Background)，畀 UI 呼吸——可滾動、可點擊、進度條識跳；
+    ///   測試可注入 no-op 閘道令全程同步行）；
+    /// ・進度 = 已完成單元 / 總單元，0→1 單調上升（小檔快路徑直接跳去 1.0）；
+    /// ・ct 喺每個區塊／每行表格之間檢查，一取消即刻停（切 tab／開新檔／重新渲染）；
+    /// ・構築出嚟嘅結構同同步 Render 100% 一致（v1.4.3 三大表格修復零回歸）。
     /// </summary>
     internal static async Task RenderIncrementalIntoAsync(
         FlowDocument doc,
@@ -136,7 +136,7 @@ public static class MarkdownToFlowDocument
         var segments = Plan(markdown);
         var total = segments.Sum(s => s.Cost);
 
-        // Fast path: small files build synchronously in one shot — no incremental overhead, no flicker, progress straight to full.
+        // 快路徑：小檔一次過同步構建——唔養分段開銷、零閃爍、進度直接滿。
         if (total <= IncrementalThresholdUnits)
         {
             foreach (var s in segments)
@@ -153,16 +153,16 @@ public static class MarkdownToFlowDocument
         {
             ct.ThrowIfCancellationRequested();
 
-            // Table: insert the frame first (column/row definitions + bold header + per-table ScrollViewer + container), then insert body rows in batches —
-            // progress advances batch by batch. Await the gate between batches (UI breathes); 10 rows per batch is a measured trade-off:
-            // inserting row by row re-lays out the whole Grid every time (a 150-row table → ~40s); batch size 10 cuts layout passes 10x,
-            // bringing total time back to seconds while progress stays a visible staircase.
+            // 表格：先插框（欄/行定義 + 粗體表頭 + per-table ScrollViewer + 容器），表體行「分批」插入——
+            // 真進度分批跳。每批之間 await 閘道（UI 呼吸）；每批 10 行係實測 trade-off：
+            // 逐行插＝每次插入都令整張 Grid 重新佈局（150 行表→~40s）；批 size 10 將布局次數縮 10 倍，
+            // 總時長落返幾秒，同時進度仲係肉眼可見嘅階梯。
             if (s.Kind == SegmentKind.Table)
             {
                 const int TableRowsPerBatch = 25;
                 var (grid, container) = CreateTableFrame(s.Header, s.ColumnCount, s.Alignments, s.Body.Count);
                 doc.Blocks.Add(container);
-                done += CellUnitCost * s.ColumnCount; // header row cost
+                done += CellUnitCost * s.ColumnCount; // 表頭行成本
                 onProgress?.Invoke((double)done / total);
                 await gate(ct);
                 for (var r = 0; r < s.Body.Count; r += TableRowsPerBatch)
@@ -188,12 +188,12 @@ public static class MarkdownToFlowDocument
     }
 
     /// <summary>
-    /// Fix for the final layout freeze — before attach, convert all table Auto column widths to fixed Pixel widths.
-    /// Background: "detached build + single attach at the end" makes a 1500-cell table lay out all at once at attach time (measured UI freeze ≥2.5s),
-    /// mainly due to Auto column widths: Grid re-measures every cell on any change (O(n²); measured 0.4→1.2s per batch as Auto-table batches were inserted).
-    /// Measure once while detached (getting each column's widest content) → freeze to Pixel: later layouts never recompute column widths across cells.
-    /// Side effect: any post-attach change (resize/re-render) no longer hits Auto's O(n²) path.
-    /// Structure is unchanged (same cell counts/text/alignment/font weight), so test comparisons are unaffected.
+    /// 尾段布局凍結解藥——attach 前將全部表格嘅 Auto 欄寬轉成固定 Pixel 寬．
+    /// 背景：「離樹構建＋完成一次過 attach」令 1500 格表喺 attach 嗰刻一次過 layout（實測 UI 凍結 ≥2.5s），
+    /// 主兇係 Auto 欄寬：Grid 每撞到任何增減都要重頭量度全部格（O(n²)，實驗實測逐批插入 Auto 表 0.4→1.2s/批遞增）。
+    /// 離樹量度一次（攞到每欄內容最闊值）→ 轉死做 Pixel：之後任何 layout 都唔再需要跨格重算欄寬。
+    /// 附帶效果：attach 後若再改動（resize／重渲染）都唔會再踩 Auto 嘅 O(n²) 路。
+    /// 結構不變（格數/文字/對齊/字重一樣），測試比對不受影響。
     /// </summary>
     internal static void FixTableColumnWidths(FlowDocument doc)
     {
@@ -207,9 +207,9 @@ public static class MarkdownToFlowDocument
         }
     }
 
-    /// <summary>Converts column widths from Auto to fixed Pixel without running WPF layout — FormattedText measures text width (pure managed, no style templates/no layout frames),
-    /// completely avoiding the costly per-cell TextBox measurement (probes measured ~6ms/cell → 1500 cells freeze 9.4s). The typeface is read from the cell TextBox's effective values
-    /// (inherited FontFamily/FontSize/FontWeight, guaranteed consistent with rendering), taking the widest cell per column + padding + epsilon.</summary>
+    /// <summary>欄寬由 Auto 轉固定 Pixel，但唔行 WPF 佈局——用 FormattedText 量字寬（純托管，無樣式模板/無 layout frame），
+    /// 錙銖必較嘅「每格 TextBox 量度」成本（探針實測 ~6ms/格 → 1500 格凍 9.4s）完全唔沾。字型讀自格内 TextBox 嘅有效值
+    /// （繼承後嘅 FontFamily/FontSize/FontWeight，一定同渲染一致），每欄取最闊格 + 邊距 + epsilon。</summary>
     private static void FixGridColumnWidths(Grid grid)
     {
         if (grid.ColumnDefinitions.Count == 0)
@@ -233,7 +233,7 @@ public static class MarkdownToFlowDocument
                 tb.FontSize,
                 Brushes.Black,
                 dip);
-            // Cell Border padding 8+8, sub-pixel measurement differences between detached/attached, TextBoxView trailing whitespace, etc. — enough slack to avoid clipping
+            // 格内 Border Padding 8+8、離樹/附接量度亞像素差、TextBoxView 尾隨空白等——畀夠鬆動防裁字
             var w = ft.WidthIncludingTrailingWhitespace + 8 + 8 + 3;
             if (w > widths[col])
                 widths[col] = w;
@@ -243,11 +243,11 @@ public static class MarkdownToFlowDocument
     }
 
     /// <summary>
-    /// For batched attach — detach each table's body rows (row ≥ 1) from the detached grid (header row 0 is kept),
-    /// sorted and returned together with the Grid reference. Intent: at attach time only the header + other blocks are attached (a single small-enough layout),
-    /// then body rows are pushed back into the grid in batches (UI breathes between batches) — no more one-shot 1500-cell layout freeze.
-    /// The Border/TextBox themselves are unchanged (copy/selection still work), they only move in and out of the Children collection.
-    /// Detach all at once = DetachTableBodyRows (tests); batched = DetachTableBodyRowsAsync (production).
+    /// 分批 attach 用——將每張表嘅表體行（row ≥ 1）由離樹 grid 拆出嚟（表頭 row 0 保留），
+    /// 排好序連埋 Grid 引用回傳。用意：attach 時淨掛表頭+其他區塊（一次過 layout 夠細），
+    /// 表體行再分批塞返入 grid（每批之間畀 UI 呼吸）——唔再有一次過 1500 格嘅 layout 凍結。
+    /// Border/TextBox 本身唔變（複製/選取照舊），只係喺 Children 集合出出入入。
+    /// 一次過拆晒 = DetachTableBodyRows（測試用）；分批拆 = DetachTableBodyRowsAsync（生產用）。
     /// </summary>
     internal static void DetachTableBodyRows(FlowDocument doc, out List<(Grid Grid, int Row, List<Border> Cells)> rows)
     {
@@ -261,10 +261,10 @@ public static class MarkdownToFlowDocument
     }
 
     /// <summary>
-    /// Same result as DetachTableBodyRows, but removals are done in batches (at most 10 rows each) with an await gate between batches.
-    /// Probes measured a one-shot detach of 1500 cells freezing ~530ms (making a continuous freeze read 515ms, over the 500ms limit); split up, each batch is only tens of
-    /// ms and the UI keeps breathing. Assumes a detached grid (before attach) — no one sees the intermediate state; cancellation is safe anyway (at worst it is unfinished,
-    /// the taking-over render overwrites it). Output row data matches the synchronous version.
+    /// 同 DetachTableBodyRows 一樣嘅結果，但移除動作分「批」行（每批最多 10 行），批間 await 閘道。
+    /// 探針實測「1500 格拆離一次過做」凍 ~530ms（令連續凍結讀到 515ms 超 500ms 紅線）；拆開後每批只有幾十
+    /// ms、UI 繼續呼吸。前提係离樹 grid（attach 前）——中途狀態無人見到；取消照樣安全（大不了未拆完，
+    /// 接手嘅 render 自會蓋過）。產出行資料同同步版一致。
     /// </summary>
     internal static async Task<List<(Grid Grid, int Row, List<Border> Cells)>> DetachTableBodyRowsAsync(
         FlowDocument doc,
@@ -286,7 +286,7 @@ public static class MarkdownToFlowDocument
         return rows;
     }
 
-    /// <summary>Only computes which rows to detach (does not touch Children) — shared by sync/async detach.</summary>
+    /// <summary>淨係「計算」要拆走邊啲行（唔郁 Children）——同步／異步拆離共用。</summary>
     private static List<(Grid Grid, int Row, List<Border> Cells)> CollectTableBodyRows(FlowDocument doc)
     {
         var rows = new List<(Grid, int, List<Border>)>();
@@ -304,7 +304,7 @@ public static class MarkdownToFlowDocument
                 if (child is not Border border)
                     continue;
                 var r = Grid.GetRow(border);
-                if (r == 0) // keep the header row
+                if (r == 0) // 表頭留低
                     continue;
                 if (!byRow.TryGetValue(r, out var list))
                     byRow[r] = list = new List<Border>();
@@ -316,7 +316,7 @@ public static class MarkdownToFlowDocument
         return rows;
     }
 
-    /// <summary>BlockUIContainer → per-table ScrollViewer → host Border → Grid (same unwrapping as the tests' GetTableGrid).</summary>
+    /// <summary>BlockUIContainer → per-table ScrollViewer → host Border → Grid（同測試 GetTableGrid 同一拆法）。</summary>
     private static Grid? GetTableGridFromContainer(BlockUIContainer container)
     {
         var current = container.Child as FrameworkElement;
@@ -327,11 +327,11 @@ public static class MarkdownToFlowDocument
         return current as Grid;
     }
 
-    /// <summary>Production gate: queue a no-op dispatcher operation at Background priority and await it —
-    /// this returns the thread to the message loop so the UI (scrolling/clicks/progress-bar painting, Input priority 5 above Background 4) still gets time.
-    /// Does not use Dispatcher.Yield(Background): measured to deadlock on the first await inside a .NET 8 WPF window-initialisation frame
-    /// (progress stops dead at the first segment, UI fully frozen); InvokeAsync is a proper queued operation, always scheduled and always resumed, with the same priority semantics.
-    /// With no Application (unit-test environment) it returns immediately — tests inject their own no-op gate.</summary>
+    /// <summary>生產環境閘道：排一個 Background 優先級嘅 no-op dispatcher 操作再等佢完成——
+    /// 讓線程返返去 message loop，UI（滾動／點擊／進度條繪製，Input 優先級 5 高過 Background 4）照樣有空間跑。
+    /// 唔用 Dispatcher.Yield(Background)：實測佢喺 .NET 8 WPF 開窗初始化 frame 內首次 await 就死鎖
+    /// （進度停死喺第一段、UI 全凍）；InvokeAsync 係正路 queue 操作，一定有人排程、一定識恢復，優先語義亦一致。
+    /// 無 Application（單測環境）就即返——測試自己注入 no-op 閘道。</summary>
     private static async Task DefaultYieldAsync(CancellationToken ct)
     {
         if (Application.Current is { } app)
@@ -339,31 +339,31 @@ public static class MarkdownToFlowDocument
         ct.ThrowIfCancellationRequested();
     }
 
-    // ===== Block plan (Plan) = the build blueprint parsed in one pass =====
+    // ===== 區塊計劃（Plan）= 一次過解析出嚟嘅「構築藍圖」 =====
 
     private enum SegmentKind { Paragraph, Heading, Code, Quote, List, HorizontalRule, Table }
 
-    /// <summary>A build unit. The Plan phase splits the whole text into blocks using the same parse rules as the old Render,
-    /// and the build phase inserts them block by block/row by row. Cost = work-unit count (for progress).</summary>
+    /// <summary>一個構築單位。Plan 階段用舊 Render 同一套解析規則將全文拆成區塊，
+    /// 構築階段再逐塊／逐行插入。Cost = 工作單元數（進度用）。</summary>
     private sealed class Segment
     {
         public SegmentKind Kind;
-        public string Text = string.Empty;           // heading / quote / code content
-        public int Level;                            // heading level
-        public bool Ordered;                         // whether the list is numbered
-        public List<string> Items = [];              // list items
-        public List<string> Lines = [];              // raw paragraph lines
-        public List<string> Header = [];             // table header
-        public List<List<string>> Body = [];         // table body
-        public int ColumnCount;                      // total table columns
-        public List<TextAlignment> Alignments = [];  // table alignment
-        public int Cost;                             // progress work units
+        public string Text = string.Empty;           // heading / quote / code 內容
+        public int Level;                            // heading 層級
+        public bool Ordered;                         // list 有無編號
+        public List<string> Items = [];              // list 項目
+        public List<string> Lines = [];              // paragraph 原始行
+        public List<string> Header = [];             // table 表頭
+        public List<List<string>> Body = [];         // table 表體
+        public int ColumnCount;                      // table 總欄數
+        public List<TextAlignment> Alignments = [];  // table 對齊
+        public int Cost;                             // 進度工作單元
     }
 
     /// <summary>
-    /// Splits markdown into a block blueprint — following the old Render's parse order and rules exactly
-    /// (fence code → heading → hr → table → quote → bullet → numbered → indented code → paragraph),
-    /// guaranteeing that what gets built is identical to before; only how it is built changes.
+    /// 將 markdown 拆成區塊藍圖——完全照搬舊 Render 嘅解析順序同規則
+    /// （fence code → heading → hr → table → quote → bullet → numbered → indented code → paragraph），
+    /// 保證「構築出嚟係咩」同以前一模一樣，只係改「點樣構築」。
     /// </summary>
     private static List<Segment> Plan(string markdown)
     {
@@ -463,7 +463,7 @@ public static class MarkdownToFlowDocument
         return segments;
     }
 
-    /// <summary>Builds one block from its plan and inserts it into the document — one-to-one with the old Render's builder methods.</summary>
+    /// <summary>將一個區塊按計劃構築成 Block 並插入文檔——同舊 Render 嘅建構函式一一對應。</summary>
     private static void BuildSegmentInto(FlowDocument doc, Segment s)
     {
         switch (s.Kind)
@@ -657,8 +657,8 @@ public static class MarkdownToFlowDocument
     }
 
     /// <summary>
-    /// Table parsing — extracts header/body/column count/alignments from lines, fills a Table Segment and returns the last line index.
-    /// Building (BuildTableBlock synchronous / incremental row by row) is kept separate from parsing: parsing is cheap, creating TextBoxes is expensive.
+    /// 表格「解析」——由 lines 抽出表頭/表體/總欄數/對齊，填入一個 Table Segment 並回傳最後一行 index。
+    /// 構築（BuildTableBlock 同步／增量逐行）與解析分開做：解析好平，貴係起 TextBox。
     /// </summary>
     private static bool TryPlanTable(List<string> lines, int start, out Segment seg, out int end)
     {
@@ -681,7 +681,7 @@ public static class MarkdownToFlowDocument
 
         // Ragged-table hardening: the total column count is the widest of header, separator and every body row.
         // Rows with fewer cells are padded with empty cells (AddTableRow); rows with more cells widen the table
-        // (kept, not truncated — see DONE.md rationale). Alignments must be built for this full width, otherwise
+        // (kept, not truncated). Alignments must be built for this full width, otherwise
         // AddTableRow indexes alignments[c] past the end and throws IndexOutOfRange (the SkillList.md crash).
         var columnCount = header.Count;
         columnCount = Math.Max(columnCount, sepCells.Count);
@@ -895,7 +895,7 @@ public static class MarkdownToFlowDocument
     /// the latter triggers a non-managed PtsHost native crash (FailFast) during reflow/resize). Every element in the table is limited to
     /// Controls (Border/Grid/readonly TextBox); no FlowDocument element may appear inside the BlockUIContainer.
     /// Alignment (GFM `---:` right-aligns numeric columns), bold headers and grid lines are all done with Grid rows/columns + Borders.
-    /// v1.4: per-table horizontal scrolling (see CreateTableFrame). The frame (header row + definitions + ScrollViewer)
+    /// v1.4: per-table horizontal scrolling (see CreateTableFrame). Frame (header row + definitions + ScrollViewer)
     /// is built up front by CreateTableFrame; body rows are then appended one by one by either the sync path here or the
     /// incremental renderer — the finished structure is identical.
     /// </summary>
@@ -908,9 +908,9 @@ public static class MarkdownToFlowDocument
     }
 
     /// <summary>
-    /// Builds the table frame — column/row definitions + bold header row + per-table ScrollViewer + BlockUIContainer, all at once.
-    /// During incremental rendering the box enters the document up front, then body rows are appended one by one — the layout at any moment reflects the rows built so far,
-    /// and on completion it is identical to the synchronous version.
+    /// 起表格「框」——欄/行定義 + 粗體表頭行 + per-table ScrollViewer + BlockUIContainer，一次過建好。
+    /// 增量渲染時個 Box 預先入 document，之後表體行逐行補上——任何一刻嘅版面都係「已建行嘅效果」，
+    /// 完成時同同步版一模一樣。
     /// </summary>
     private static (Grid Grid, BlockUIContainer Container) CreateTableFrame(List<string> header, int columnCount, List<TextAlignment> alignments, int bodyRowCount)
     {
@@ -1044,7 +1044,7 @@ public static class MarkdownToFlowDocument
                 BorderThickness = new Thickness(0, 0, 1, 1),
                 Background = isHeader ? CodeBackground : null,
                 Padding = new Thickness(8, 4, 8, 4),
-                // Cell text must be selectable + copyable in browse mode. A TextBlock has no text
+                // cell text must be selectable + copyable in browse mode. A TextBlock has no text
                 // selection at all, so the FlowDocumentScrollViewer's TextEditor (which only drives FlowDocument
                 // content) can never select/copy it — the owner reported table text as completely un-copyable.
                 // A readonly TextBox is still a plain Control (no FlowDocument element → no PtsHost crash risk),
@@ -1053,7 +1053,7 @@ public static class MarkdownToFlowDocument
                 Child = new TextBox
                 {
                     Text = cellText,
-                    // Minimal template (see the SlimTextBoxTemplate comment) — eliminates the ~6ms per-cell layout cost of MaterialDesign chrome
+                    // 極簡模板（見 SlimTextBoxTemplate 註）——殺走 MaterialDesign chrome 嘅每格 ~6ms 排版成本
                     Template = SlimTextBoxTemplate,
                     FontWeight = isHeader ? FontWeights.Bold : FontWeights.Normal,
                     TextAlignment = alignments[c],
@@ -1075,11 +1075,25 @@ public static class MarkdownToFlowDocument
 
     // ===== Inline parsing =====
 
+    /// <summary>
+    /// inline 解析最大遞迴深度。AddInlines 對嵌套 span 係遞迴嘅，
+    /// 病態輸入（幾千個交錯 marker）理論上可以遞迴到 StackOverflow——StackOverflow 攔唔到，
+    /// 直接殺進程＝用戶見到嘅「窗口整個消失」。超過深度就當普通文字塞入去（唔再遞迴）。
+    /// 24 層嵌套已經遠超任何人手寫得出嘅 Markdown。
+    /// </summary>
+    private const int MaxInlineDepth = 24;
+
     /// <summary>Parse inline formatting (`` ` `` code, `**`, `__`, `*`, `_`, `[..](..)` links, `\` escapes) and append to the InlineCollection.</summary>
-    private static void AddInlines(InlineCollection target, string s)
+    private static void AddInlines(InlineCollection target, string s, int depth = 0)
     {
         if (string.IsNullOrEmpty(s))
             return;
+
+        if (depth > MaxInlineDepth)
+        {
+            target.Add(new Run(s)); // 超深嵌套：降級成純文字，寧願唔靚都唔准爆棧
+            return;
+        }
 
         var sb = new StringBuilder();
         var i = 0;
@@ -1143,7 +1157,7 @@ public static class MarkdownToFlowDocument
                     {
                         FlushText(target, sb);
                         var span = new Span { FontWeight = FontWeights.Bold, FontStyle = FontStyles.Italic };
-                        AddInlines(span.Inlines, s.Substring(i + 3, close - i - 3));
+                        AddInlines(span.Inlines, s.Substring(i + 3, close - i - 3), depth + 1);
                         target.Add(span);
                         i = close + 3;
                         continue;
@@ -1161,7 +1175,7 @@ public static class MarkdownToFlowDocument
                     {
                         FlushText(target, sb);
                         var span = new Span { FontWeight = FontWeights.Bold };
-                        AddInlines(span.Inlines, s.Substring(i + 2, close - i - 2));
+                        AddInlines(span.Inlines, s.Substring(i + 2, close - i - 2), depth + 1);
                         target.Add(span);
                         i = close + 2;
                         continue;
@@ -1177,7 +1191,7 @@ public static class MarkdownToFlowDocument
                 {
                     FlushText(target, sb);
                     var span = new Span { FontStyle = FontStyles.Italic };
-                    AddInlines(span.Inlines, s.Substring(i + 1, closeSingle - i - 1));
+                    AddInlines(span.Inlines, s.Substring(i + 1, closeSingle - i - 1), depth + 1);
                     target.Add(span);
                     i = closeSingle + 1;
                     continue;

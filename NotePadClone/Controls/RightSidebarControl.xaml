@@ -7,11 +7,11 @@
              mc:Ignorable="d"
              d:DesignHeight="400" d:DesignWidth="200">
 
-    <!-- Toggles from the old bottom status bar all moved into the right sidebar.
-         Styling follows the v1.4 spec: label sits 4px from its toggle, groups are separated
-         by a 1px theme-color divider, and labels are theme-foreground TextBlocks (13px SemiBold) with standard MaterialDesign ToggleButtons. -->
+    <!-- 原底部狀態欄的滑動開關全部搬到右側欄。
+         樣式沿用 v1.4 規範：標籤緊貼開關 4px、組間 1px 主題色分隔線、
+         標籤用主題前景色 TextBlock（13px SemiBold）+ 標準 MaterialDesign ToggleButton。 -->
     <UserControl.Resources>
-        <!-- Toggle label: theme foreground, 13px SemiBold (same visual language as the v1.4 status-bar rebuild) -->
+        <!-- 開關標籤：主題前景、13px SemiBold（與 v1.4 狀態欄重建同款視覺語言） -->
         <Style x:Key="ToggleLabel"
                TargetType="{x:Type TextBlock}"
                BasedOn="{StaticResource MaterialDesignTextBlock}">
@@ -22,7 +22,7 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- 1px theme-color divider between groups (spec: DynamicResource MaterialDesignBody + low opacity) -->
+        <!-- 組間 1px 主題色分隔線（規範：DynamicResource MaterialDesignBody + 低透明度） -->
         <Style x:Key="GroupDivider"
                TargetType="{x:Type Border}">
             <Setter Property="Height" Value="1" />
@@ -33,7 +33,7 @@
 
         </UserControl.Resources>
 
-    <!-- 1px divider on the left edge, symmetric with the left sidebar's right-edge Border; separates the right sidebar from the editor -->
+    <!-- 左緣 1px 分隔線，與左側欄右緣的 Border 對稱，分隔右側欄與編輯區 -->
     <Border BorderBrush="#33000000"
             BorderThickness="1,0,0,0"
             Background="{DynamicResource MaterialDesignDarkSeparatorBackground}">
@@ -73,7 +73,7 @@
                                    BasedOn="{StaticResource {x:Type ToggleButton}}">
                                 <Setter Property="IsEnabled" Value="True" />
                                 <Style.Triggers>
-                                    <!-- Temporarily disable the toggle while rendering is in progress (prevents re-entry); restored automatically when done -->
+                                    <!-- 渲染進行緊暫時禁用開關（防重入）——完成後自動恢復 -->
                                     <DataTrigger Binding="{Binding SelectedDocument.IsRenderBusy}"
                                                  Value="True">
                                         <Setter Property="IsEnabled" Value="False" />
@@ -100,7 +100,7 @@
 
                 <Border Style="{StaticResource GroupDivider}" />
 
-                <!-- Word wrap + show path bar moved here from the View menu, converted to the same toggle style (same bindings) -->
+                <!-- 自動換行 + 顯示文件路徑列 由檢視(V)選單搬入，改同款滑動開關（綁原邏輯） -->
                 <StackPanel Orientation="Horizontal">
                     <ToggleButton AutomationProperties.Name="自動換行開關"
                                   IsChecked="{Binding WordWrapEnabled, Mode=TwoWay}"

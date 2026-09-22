@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -30,9 +31,14 @@ public class MainWindowVm : WindowVm
     private readonly SettingsService _settingsService = null!; // DI assigns in the constructor; WPF dual-compile falsely reports CS8618, so an initializer avoids the landmine
     private IDocument _selectedDocument;
 
-    // File-content conflict detection (a standalone mechanism, unrelated to the v1.2.1 sidebar-tree watcher) —
-    // when an external program modifies an open file, lock editing and raise a three-button primary warning.
+    // 文件內容衝突偵測（獨立機制，同 v1.2.1 側欄樹 watcher 無關）——
+    // 偵測到外部程式改動已打開嘅檔案就鎖編輯＋彈三按鈕一級警告。
     private readonly DocumentConflictMonitor _conflictMonitor;
+
+    // ===== 草稿自動拯救 =====
+
+    private readonly DraftAutosaveService _drafts;
+    private DispatcherTimer? _autosaveTimer;
 
     public IDocument SelectedDocument
     {
@@ -42,10 +48,10 @@ public class MainWindowVm : WindowVm
             var old = _selectedDocument;
             if (!SetField(ref _selectedDocument, value))
                 return;
-            // Switching tabs / opening a new file safely aborts the previous document's in-flight render (a separate task, so it never writes into the document that was switched away from).
+            // 切 tab／開新檔→安全中止舊文件進行緊嘅渲染（獨立任務，唔會寫入已切走嘅文件）。
             if (old is Document oldDoc)
                 oldDoc.CancelRendering();
-            // Subscribe to the new document's metadata — after Save As changes FilePath the path bar must refresh (the button may return to the "Copy" state).
+            // 訂閱新檔 metadata——儲存(Save As)後 FilePath 改變要刷新路徑列（按鈕可回「複製」態）。
             if (old?.Metadata is not null)
                 old.Metadata.PropertyChanged -= OnDocumentMetadataPropertyChanged;
             if (_selectedDocument?.Metadata is not null)
@@ -57,9 +63,9 @@ public class MainWindowVm : WindowVm
 
     /// <summary>
     /// v1.2: when switching to a tab with a real path, the sidebar root automatically follows that file's directory.
-    /// v1.2.1 change: once the user locks the root via "Open Folder…" / "Set as Root", it never auto-moves again
+    /// v1.2.1 change: once the user locks the root via 「開啟資料夾…」 (Open Folder…) / 「設為根目錄」 (Set as Root), it never auto-moves again
     /// — the app must not snatch away a folder the user picked by hand (vs. the complaint that the choice "is completely out of the user's hands").
-    /// Auto-follow is kept only while unlocked (default "My Documents"), so it pays off from the first file opened.
+    /// Auto-follow is kept only while unlocked (default 「我的文件夾」 (My Documents)), so it pays off from the first file opened.
     /// </summary>
     private void FollowSelectedDocumentDirectory()
     {
@@ -96,7 +102,7 @@ public class MainWindowVm : WindowVm
 
     private bool _showLineNumbers;
     /// <summary>Line-number visibility for THIS window. Setting it at runtime touches nothing persisted —
-    /// the persisted "new-window default" only changes via the "New Document Defaults" panel.</summary>
+    /// the persisted "new-window default" only changes via the 「新檔默認值設置」 panel.</summary>
     public bool ShowLineNumbers
     {
         get => _showLineNumbers;
@@ -133,11 +139,11 @@ public class MainWindowVm : WindowVm
 
     public DelegateCommand CopyPathCommand { get; }
 
-    // ===== Path bar "Go" mode (an unnamed document can be opened by pasting a path) =====
+    // ===== 路徑列「前往」模式（未命名文件可貼路徑直接打開） =====
 
     private string _pathBarInput = string.Empty;
 
-    /// <summary>Path bar text. Unnamed document → accepts typing/pasting the path to navigate to; named document → shows the real path (read-only, unchanged).</summary>
+    /// <summary>路徑列文字。未命名文件 → 可直接輸入/貼上要前往的路徑；已命名文件 → 顯示真實路徑（只讀，保持現況）。</summary>
     public string PathBarText
     {
         get => IsDocumentNamed ? SelectedDocument.Metadata.FilePath! : _pathBarInput;
@@ -152,13 +158,13 @@ public class MainWindowVm : WindowVm
         }
     }
 
-    /// <summary>Unnamed document → editable; named document → read-only.</summary>
+    /// <summary>未命名文件 → 可編輯；已命名文件 → 只讀。</summary>
     public bool IsPathBarReadOnly => IsDocumentNamed;
 
-    /// <summary>Input hint text for an unnamed document (replaces the former "(Untitled — not saved)" display).</summary>
+    /// <summary>未命名文件的輸入提示文字（原「(未命名 — 尚未儲存)」顯示）。</summary>
     public string? PathBarHint => IsDocumentNamed ? null : "(未命名 — 尚未儲存)";
 
-    /// <summary>Path bar right-end button text — unnamed → "Go"; named → "Copy".</summary>
+    /// <summary>路徑列右端按鈕文字——未命名 →「前往」；已命名 →「複製」。</summary>
     public string PathBarActionButtonText => IsDocumentNamed ? "複製" : "前往";
 
     public DelegateCommand PathBarActionCommand { get; }
@@ -174,7 +180,7 @@ public class MainWindowVm : WindowVm
     private FileSystemWatcher? _explorerWatcher;
     private DispatcherTimer? _explorerRefreshDebounce;
 
-    /// <summary>Sidebar visibility (two-way synced with the bottom "Sidebar" toggle button).</summary>
+    /// <summary>Sidebar visibility (two-way synced with the bottom 「側欄」 (Sidebar) toggle button).</summary>
     public bool ShowSidePanel
     {
         get => _showSidePanel;
@@ -200,10 +206,10 @@ public class MainWindowVm : WindowVm
         set => SetField(ref _sidebarWidth, value);
     }
 
-    // ===== right sidebar (new home of the relocated bottom status-bar toggles) =====
+    // ===== right sidebar (原底部狀態欄開關的遷移之家) =====
 
     private bool _showRightSidebar = true;
-    /// <summary>Right-sidebar visibility; toggled by the View menu "Show/Hide Right Sidebar" and Ctrl+R.</summary>
+    /// <summary>Right-sidebar visibility; toggled by the View menu 「顯示/隱藏右側欄」 and Ctrl+R.</summary>
     public bool ShowRightSidebar
     {
         get => _showRightSidebar;
@@ -220,13 +226,13 @@ public class MainWindowVm : WindowVm
 
     public DelegateCommand ToggleRightSidebarCommand { get; }
 
-    /// <summary>"New Document Defaults…" menu command; the view wires up the actual dialog (OpenDefaultSettingsHandler).</summary>
+    /// <summary>「新檔默認值設置…」選單命令；由視窗掛上實際對話框（OpenDefaultSettingsHandler）。</summary>
     public DelegateCommand DefaultSettingsCommand { get; }
 
     /// <summary>Shows the default-settings dialog (injected by MainWindow so it gets an owner). Returns true when OK was pressed.</summary>
     public Func<bool>? OpenDefaultSettingsHandler { get; set; }
 
-    /// <summary>Sidebar root folder (follows the current file's directory; "My Documents" when no file is open).</summary>
+    /// <summary>Sidebar root folder (follows the current file's directory; 「我的文件夾」 (My Documents) when no file is open).</summary>
     public string? ExplorerRootPath
     {
         get => _explorerRootPath;
@@ -236,28 +242,32 @@ public class MainWindowVm : WindowVm
     /// <summary>File-tree root node (single root folder, first level auto-expanded).</summary>
     public ObservableCollection<FileExplorerItem> ExplorerRootItems { get; } = new();
 
-    /// <summary>Picker for the file list "Open Folder…" button (supplies a real window; injected by MainWindow).</summary>
+    /// <summary>Picker for the file list 「開啟資料夾…」 (Open Folder…) button (supplies a real window; injected by MainWindow).</summary>
     public Func<string?>? OpenFolderDialogHandler { get; set; }
 
     public DelegateCommand OpenFolderCommand { get; }
 
-    /// <summary>Native owner HWND injected by the view (used as the native MessageBox owner, so it stays on top and blocks until the user acts).</summary>
+    /// <summary>由視窗注入原生 owner HWND（用嚟做原生 MessageBox 嘅 owner＝遮得住、要人處理完先繼續）。</summary>
     public Func<IntPtr>? MainWindowHandleProvider { get; set; }
 
-    public MainWindowVm(IWindowService windowService, IDocumentService documentService, SettingsService settingsService) : base(windowService)
+    public MainWindowVm(IWindowService windowService, IDocumentService documentService, SettingsService settingsService, DraftStore? draftStore = null) : base(windowService)
     {
         _documentService = documentService;
         _settingsService = settingsService;
 
-        // Conflict-detection monitor — after a conflict is confirmed it raises the warning on the UI thread, serializing the flow.
+        // 衝突偵測監視器——衝突確認後喺 UI 線程彈警告，流程序列化處理。
         _conflictMonitor = new DocumentConflictMonitor();
         _conflictMonitor.ConflictDetected += OnConflictDetected;
+
+        // 草稿拯救——註冊喺 Documents 之前，令之後每次增刪都收到通知。
+        _drafts = new DraftAutosaveService(draftStore ?? new DraftStore(), () => Documents);
+        Documents.CollectionChanged += OnDocumentsCollectionChanged;
 
         Documents.Add(_documentService.CreateNewDocument());
         _selectedDocument = Documents.First();
 
         // Each window starts from the persisted NEW-WINDOW DEFAULTS (set only via
-        // "New Document Defaults…"). These assignments are the "other" value set — current state per window,
+        // 「新檔默認值設置…」). These assignments are the "other" value set — current state per window,
         // independent from the defaults; nothing below persists back.
         _showLineNumbers = _settingsService?.ShowLineNumbers ?? false; // v1.3 original behavior kept (default off)
         IsDarkTheme = _settingsService?.DefaultDarkTheme ?? true;
@@ -279,7 +289,7 @@ public class MainWindowVm : WindowVm
         ToggleRightSidebarCommand = new DelegateCommand(_ => ShowRightSidebar = !ShowRightSidebar);
         DefaultSettingsCommand = new DelegateCommand(_ => OpenDefaultSettings());
 
-        // Sidebar initial root: restore last session's root if it still exists, otherwise "My Documents".
+        // Sidebar initial root: restore last session's root if it still exists, otherwise 「我的文件夾」 (My Documents).
         var savedRoot = _settingsService?.LastExplorerRoot;
         var defaultDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         _explorerRootIsDefault = string.IsNullOrEmpty(savedRoot) || !Directory.Exists(savedRoot);
@@ -316,7 +326,7 @@ public class MainWindowVm : WindowVm
     }
 
     /// <summary>
-    /// v1.2.1: the "Open Folder…" button — opens a folder picker to lock the root manually.
+    /// v1.2.1: the 「開啟資料夾…」 (Open Folder…) button — opens a folder picker to lock the root manually.
     /// Once locked, auto-follow (FollowSelectedDocumentDirectory) stops — control returns to the user.
     /// </summary>
     private void OpenFolder()
@@ -329,13 +339,13 @@ public class MainWindowVm : WindowVm
         LockExplorerRoot(directory);
     }
 
-    /// <summary>"New Document Defaults…" — the handler injected by the view shows the defaults panel.</summary>
+    /// <summary>「新檔默認值設置…」—— 由視窗注入的 handler 彈出默認態面板。</summary>
     private void OpenDefaultSettings()
     {
         OpenDefaultSettingsHandler?.Invoke();
     }
 
-    /// <summary>v1.2.1: right-click "Set as Root" — locks the user-picked root folder.</summary>
+    /// <summary>v1.2.1: right-click 「設為根目錄」 (Set as Root) — locks the user-picked root folder.</summary>
     public void LockExplorerRoot(string directory)
     {
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
@@ -366,7 +376,7 @@ public class MainWindowVm : WindowVm
         }
     }
 
-    /// <summary>v1.2.1: right-click "Refresh" — folder nodes rescan themselves; file nodes refresh their parent folder.</summary>
+    /// <summary>v1.2.1: right-click 「重新整理」 (Refresh) — folder nodes rescan themselves; file nodes refresh their parent folder.</summary>
     public void RefreshExplorerNode(FileExplorerItem? item)
     {
         if (item is null)
@@ -526,8 +536,8 @@ public class MainWindowVm : WindowVm
         => OpenFileFromPathCore(fullPath, reveal: true);
 
     /// <summary>When a NEW document enters the window, honor the persisted browse-mode default.
-    /// Note: the browse toggle is now open to every document, but the "new-document default" still applies only to .md/.markdown —
-    /// otherwise a blank new (unnamed) document would open read-only under the default browse setting and even typing would need the toggle flipped first; already-open tabs keep their own mode and are unaffected.</summary>
+    /// 註：瀏覽開關已對一切文件開放，但「新檔默認值」維持只對 .md/.markdown 生效——避免預設瀏覽下
+    /// 空白新檔（未命名）一開就唯讀、連打字都要先反轉開關；已開嘅 tab 保留自己嘅模式，唔受影響。</summary>
     private void ApplyDefaultDocumentState(IDocument document)
     {
         if (document is not Document doc || !doc.IsMarkdown)
@@ -540,7 +550,7 @@ public class MainWindowVm : WindowVm
     public void OpenFileFromPathOnStartup(string fullPath)
     {
         OpenFileFromPathCore(fullPath, reveal: false);
-        // The constructor pre-opens a blank "Untitled" tab; after a command-line file opens successfully, if that blank
+        // The constructor pre-opens a blank 「未命名」 (Untitled) tab; after a command-line file opens successfully, if that blank
         // tab is still pristine (no path, no edits), close it — it must not crowd out the user's file.
         var blank = Documents.FirstOrDefault(d =>
             d.Metadata.FilePath is null && !d.IsDirty);
@@ -549,12 +559,12 @@ public class MainWindowVm : WindowVm
     }
 
     /// <summary>
-    /// Open a file at a path. All callers (sidebar single-click, file-explorer double-click, drag-drop, startup argument) use the
-    /// default <paramref name="reuseUnnamedTab"/> = false ("open a new tab"), exactly as before.
+    /// 打開一個路徑嘅文件。全部呼叫方（側欄單擊、檔案瀏覽器雙擊、拖放、啟動參數）都用預設
+    /// <paramref name="reuseUnnamedTab"/> = false ＝「另開新分頁」，行為同以往一模一樣。
     /// </summary>
-    /// <param name="reuseUnnamedTab">Only the path bar's "Go" (NavigateToPath) passes true —
-    /// when the current tab is "Untitled" (no FilePath) it loads in place: the new file replaces the old blank tab at the same index,
-    /// so the tab count is unchanged and no extra tab is opened.</param>
+    /// <param name="reuseUnnamedTab">只由路徑條「前往」(NavigateToPath) 傳 true——
+    /// 當前分頁係「未命名」（無 FilePath）時就地載入：新檔喺同一個 index 頂替舊空白分頁，
+    /// 分頁總數不變、唔會多開一個。</param>
     private void OpenFileFromPathCore(string fullPath, bool reveal, bool reuseUnnamedTab = false)
     {
         if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath))
@@ -569,8 +579,8 @@ public class MainWindowVm : WindowVm
             return;
         }
 
-        // In-place load precondition — first confirm the current unnamed tab may yield (if it has unsaved content, ask the user first;
-        // cancel aborts: no load, tab state completely unchanged).
+        // 就地載入前置——先確認當前未命名分頁可以讓位（有未儲存內容就先問用戶，
+        // 取消＝中止，唔載入、分頁狀態完全不變）。
         var replaced = reuseUnnamedTab ? GetReplaceableUnnamedTab() : null;
         if (replaced is not null && !ConfirmDiscardDocument(replaced))
             return;
@@ -590,8 +600,8 @@ public class MainWindowVm : WindowVm
             return;
         }
 
-        // In-place load: insert the new file at the old blank tab's position (same index), select it first, remove the old tab last —
-        // the tab count never changes and there is never a gap with no tab selected. The teardown order follows OpenDocument.
+        // 就地載入：喺舊空白分頁嘅位置插入新檔（同一個 index），先選中新檔，最後先移除舊分頁——
+        // 分頁淨數量由頭到尾唔變，亦唔會出現「冇任何分頁被選中」嘅空窗。收尾次序跟足 OpenDocument。
         var index = Documents.IndexOf(replaced);
         Documents.Insert(index, document);
         SelectedDocument = document;
@@ -599,12 +609,12 @@ public class MainWindowVm : WindowVm
         ApplyDefaultDocumentState(document);
         RegisterForConflictMonitoring(document);
         Documents.Remove(replaced);
-        _conflictMonitor.Unregister(replaced); // the old blank tab had no path and is usually not registered; unregister it too if it was
+        _conflictMonitor.Unregister(replaced); // 舊空白分頁冇路徑、通常冇登記；有就一併收檔
     }
 
     /// <summary>
-    /// Is the currently selected tab "Untitled" (no FilePath at all) = it can be replaced in place by a loaded file.
-    /// Named tab / nothing selected → null (keeps the original "open a new tab" behavior).
+    /// 當前選中分頁係唔係「未命名」（完全冇 FilePath）＝可以喺原位被載入嘅檔案頂替。
+    /// 已命名分頁／冇選中任何分頁 → null（維持原本「另開新分頁」行為）。
     /// </summary>
     private IDocument? GetReplaceableUnnamedTab()
     {
@@ -617,12 +627,12 @@ public class MainWindowVm : WindowVm
     /// <summary>Modded addition: copy the current tab file's full path to the clipboard.</summary>
     /// <remarks>
     /// v1.2 crash fix: the old synchronous Clipboard.SetText blocked the UI thread indefinitely under local clipboard-history/sync software
-    /// (click → "Not Responding" → window vanished). Now it queues an async write via ClipboardWriter at
+    /// (click → 「沒有回應」 (Not Responding) → window vanished). Now it queues an async write via ClipboardWriter at
     /// Dispatcher.Background priority, with try/catch + up to 3 retries, never blocking the UI.
     /// </remarks>
     private void CopyPathToClipboard() => ClipboardWriter.WriteText(SelectedDocument?.Metadata.FilePath);
 
-    /// <summary>Single entry point for the path bar's right-end button — unnamed → Go (open the typed path); named → Copy (original behavior).</summary>
+    /// <summary>路徑列右端按鈕統一入口——未命名 → 前往（打開輸入的路徑）；已命名 → 複製（原功能）。</summary>
     private void PathBarAction()
     {
         if (IsDocumentNamed)
@@ -633,8 +643,8 @@ public class MainWindowVm : WindowVm
         NavigateToPath();
     }
 
-    /// <summary>Treat the typed path as "open this file", going entirely through the existing open-file pipeline (OpenFileFromPathCore,
-    /// the same logic as a sidebar single-click / file-explorer double-click). A missing path / a folder / no permission gives a clear message instead of crashing.</summary>
+    /// <summary>把輸入的路徑當成「打開該文件」處理，完全走既有的打開文件管道（OpenFileFromPathCore，
+    /// 與側欄單擊/檔案瀏覽器雙擊同一條邏輯）。路徑不存在/是資料夾/無權限時給清晰提示，不崩潰。</summary>
     public void NavigateToPath()
     {
         var raw = PathBarText?.Trim().Trim('"', '\'') ?? string.Empty;
@@ -658,8 +668,8 @@ public class MainWindowVm : WindowVm
 
         try
         {
-            // The path bar's "Go" is the only entry that allows in-place loading — if the current tab is unnamed it is replaced rather
-            // than duplicated. All other callers keep "open a new tab".
+            // 路徑條「前往」係唯一准就地載入嘅入口——當前分頁係未命名就頂替佢，
+            // 唔會多開一個分頁。其他呼叫方一律維持「另開新分頁」。
             OpenFileFromPathCore(raw, reveal: true, reuseUnnamedTab: true);
             _pathBarInput = string.Empty;
             RaisePathBarStateChanged();
@@ -670,8 +680,8 @@ public class MainWindowVm : WindowVm
         }
     }
 
-    /// <summary>Test seam — null (default) leaves the production path untouched and still uses the native MessageBox.
-    /// Non-null collects the message text in tests only, avoiding a modal dialog that would deadlock the test.</summary>
+    /// <summary>測試接縫——null（預設）＝正式路徑完全唔變，照樣用原生 MessageBox。
+    /// 有值＝只喺測試度收集提示文字，避免彈出模態框卡死測試。</summary>
     internal Action<string>? NavigateErrorSink { get; set; }
 
     private void ShowNavigateError(string message)
@@ -684,7 +694,7 @@ public class MainWindowVm : WindowVm
         MessageBox.Show(message, "記事本", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    /// <summary>After a document gains a path (Save As) or the tab changes, refresh the path bar trio — text, read-only, button text.</summary>
+    /// <summary>文件存成有路徑後（Save As）或切 tab 時，刷新路徑列三件套——文字、只讀、按鈕文字。</summary>
     private void OnDocumentMetadataPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DocumentMetadata.FilePath))
@@ -721,11 +731,11 @@ public class MainWindowVm : WindowVm
         var index = Documents.IndexOf(doc);
         Documents.Remove(doc);
         SelectedDocument = Documents[Math.Min(index, Documents.Count - 1)];
-        _conflictMonitor.Unregister(doc); // stop monitoring this document for external changes
+        _conflictMonitor.Unregister(doc); // 停止監視該文件嘅外部改動
     }
 
-    /// <summary>Test seam — null (default) leaves the production path untouched.
-    /// Non-null replaces the native MessageBox only when there really are unsaved changes (simulating the user choosing cancel / discard).</summary>
+    /// <summary>測試接縫——null（預設）＝正式路徑完全唔變。
+    /// 有值＝只喺「真係有未儲存變更」時取代原生 MessageBox（模擬用戶揀取消／丟棄）。</summary>
     internal Func<IDocument, bool>? ConfirmDiscardOverride { get; set; }
 
     /// <summary>
@@ -809,8 +819,8 @@ public class MainWindowVm : WindowVm
         {
             SaveDocumentAs(document);
         }
-        // Self-trigger guard: catch the baseline up to disk and open an ignore window — our own write must not raise our own conflict warning.
-        // When Save As is cancelled OnSelfSaved is a safe no-op (path unchanged, file never written).
+        // 自激防護：追平磁碟基線＋開忽略窗口——自己嘅寫入唔會彈自己嘅衝突警告。
+        // 另存被取消時 OnSelfSaved 係安全 no-op（路徑未變、檔冇寫過）。
         _conflictMonitor.OnSelfSaved(document);
     }
 
@@ -828,28 +838,215 @@ public class MainWindowVm : WindowVm
         }
     }
 
-    // ===== External-change conflict detection (lock editing + three-button primary warning + double confirm) =====
+    // ===== 外部改動衝突偵測（禁編輯＋三按鈕一級警告＋二重確認） =====
 
-    /// <summary>A document with a path is monitored for external changes as soon as it opens.</summary>
+    /// <summary>有路徑嘅文件開咗就開始監視外部改動。</summary>
     private void RegisterForConflictMonitoring(IDocument document)
     {
         if (!string.IsNullOrEmpty(document?.Metadata.FilePath))
             _conflictMonitor.Register(document);
     }
 
-    /// <summary>Window-Activated fallback check — even if watcher events are lost, the comparison still happens (second line of defense).</summary>
+    /// <summary>窗口 Activated 兜底檢查——watcher 事件丟失都照樣比對到底（雙保險 ②）。</summary>
     public void PollExternalChanges()
     {
         foreach (var document in Documents)
             _conflictMonitor.Poll(document);
     }
 
-    /// <summary>Release all watchers when the window closes (called last from OnClosing).</summary>
+    /// <summary>窗口關閉時釋放所有 watcher（OnClosing 最後調用）。</summary>
     public void DisposeConflictMonitor()
         => _conflictMonitor.DisposeAll();
 
+    // ===== 草稿自動拯救（每一個有髒內容嘅文檔都保住，崩潰都救得返） =====
+
+    private void OnDocumentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null)
+        {
+            foreach (var item in e.OldItems.OfType<IDocument>())
+            {
+                // 唔改 IDocument 介面（避免要動既有測試嘅假物件）：真文檔（Document）本身係 INPC。
+                if (item is INotifyPropertyChanged oldInpc)
+                    oldInpc.PropertyChanged -= OnDocumentPropertyChanged;
+                // 分頁離開窗口（用戶確認丟棄／已儲存後關閉）＝嗰筆草稿唔再需要，清走免得下次開機誤報。
+                _drafts.DeleteFor(item);
+            }
+        }
+
+        if (e.NewItems is not null)
+        {
+            foreach (var item in e.NewItems.OfType<IDocument>())
+            {
+                if (item is INotifyPropertyChanged newInpc)
+                    newInpc.PropertyChanged += OnDocumentPropertyChanged;
+            }
+        }
+
+        UpdateAutosaveTimer();
+    }
+
+    private void OnDocumentPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not IDocument document)
+            return;
+        if (e.PropertyName != nameof(IDocument.IsDirty) && e.PropertyName != nameof(IDocument.Content))
+            return;
+
+        // 保存成功（MarkSaved 會令 IsDirty 變 false）→ 對應草稿即刻刪走。
+        if (!document.IsDirty)
+            _drafts.DeleteFor(document);
+
+        UpdateAutosaveTimer();
+    }
+
     /// <summary>
-    /// After a conflict is confirmed (UI thread): lock editing first (only the affected document), then run the three-way choice flow.
+    /// 有髒文檔就開住 1 秒節流計時器，冇就收。
+    /// 留意唔可以每鍵 Start()——DispatcherTimer.Start() 會重設倒數，連續打字之下永遠唔會 fire。
+    /// </summary>
+    private void UpdateAutosaveTimer()
+    {
+        try
+        {
+            if (_drafts.AnyDirty(Documents))
+            {
+                _autosaveTimer ??= new DispatcherTimer(
+                    DraftAutosaveService.Interval,
+                    DispatcherPriority.Background,
+                    (_, _) => _ = FlushDirtyDraftsAsync(),
+                    Dispatcher.CurrentDispatcher);
+
+                if (!_autosaveTimer.IsEnabled)
+                    _autosaveTimer.Start();
+            }
+            else
+            {
+                _autosaveTimer?.Stop();
+            }
+        }
+        catch
+        {
+            // 冇 dispatcher（極端環境）：唔開計時器，編輯照舊；崩潰前嘅 flush 仍然由兜底機制接手。
+        }
+    }
+
+    /// <summary>
+    /// 把當前窗口所有髒文檔嘅草稿寫落盤（UI 線程外）。
+    /// 節流計時器每個 tick 行一次；測試同「關窗／致命異常前強制 flush」都行呢個入口。
+    /// </summary>
+    internal Task FlushDirtyDraftsAsync() => _drafts.FlushAsync(Documents);
+
+    /// <summary>測試接縫——null（預設）＝原生 MessageBox 問用戶；有值＝單測注入答案。</summary>
+    internal Func<int, bool>? RestoreDraftsPromptOverride { get; set; }
+
+    /// <summary>
+    /// 啟動掃描 autosave 目錄。發現草稿 → 問用戶「恢復上次未儲存的內容？」→
+    /// 恢復成未保存文檔（IsDirty=true＝標題帶 •）；用戶拒絕＝清走嗰批草稿。
+    /// 崩潰（kill）之後重開都係行呢條路。
+    /// </summary>
+    /// <returns>實際恢復嘅文檔數。</returns>
+    public int RestoreDraftsOnStartup()
+    {
+        IReadOnlyList<DraftStore.DraftEntry> entries;
+        try
+        {
+            entries = _drafts.GetRestorableDrafts();
+        }
+        catch
+        {
+            return 0; // 掃描失敗唔准阻住開機
+        }
+
+        if (entries.Count == 0)
+            return 0;
+
+        if (!ConfirmRestoreDrafts(entries))
+        {
+            _drafts.DiscardDrafts(entries); // 用戶拒絕先清理
+            return 0;
+        }
+
+        var restored = 0;
+        foreach (var entry in entries)
+        {
+            try
+            {
+                var document = BuildRestoredDocument(entry);
+                Documents.Add(document);
+                SelectedDocument = document;
+                RegisterForConflictMonitoring(document);
+                restored++;
+            }
+            catch
+            {
+                // 個別草稿壞掉唔准連累其他——繼續恢復下一個。
+            }
+        }
+
+        return restored;
+    }
+
+    private bool ConfirmRestoreDrafts(IReadOnlyList<DraftStore.DraftEntry> entries)
+    {
+        if (RestoreDraftsPromptOverride is not null)
+            return RestoreDraftsPromptOverride(entries.Count);
+
+        var names = string.Join("、", entries
+            .Take(5)
+            .Select(e => string.IsNullOrEmpty(e.OriginalPath) ? "未命名" : Path.GetFileName(e.OriginalPath)));
+        var more = entries.Count > 5 ? $"…（共 {entries.Count} 個）" : string.Empty;
+
+        var result = MessageBox.Show(
+            $"發現上次未儲存嘅內容：\n\n{names}{more}\n\n要恢復嗎？（選擇「否」會清除呢批草稿）",
+            "記事本",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
+
+        return result == MessageBoxResult.Yes;
+    }
+
+    /// <summary>
+    /// 草稿 → 未保存文檔。次序唔可以反：先落內容（令 IsDirty=true、標題帶 •），
+    /// 後落路徑（標題變成原檔名）。反咗嘅話新 Document 會當「同磁碟一致」嘅乾淨文檔，用戶一閂就冇咗。
+    /// </summary>
+    private static Document BuildRestoredDocument(DraftStore.DraftEntry entry)
+    {
+        var document = new Document { Content = entry.Content };
+        if (!string.IsNullOrEmpty(entry.OriginalPath))
+            document.Metadata.FilePath = entry.OriginalPath;
+        return document;
+    }
+
+    /// <summary>
+    /// 窗口正常關閉時收尾——確認冇未處理變更之後，呢個窗口嘅草稿全部唔再需要
+    /// （唔清嘅話下次開機會誤報「上次未儲存」）。崩潰／kill 行唔到呢度，所以嗰啲草稿照留。
+    /// </summary>
+    public void OnWindowClosedCleanup()
+    {
+        _autosaveTimer?.Stop();
+        _autosaveTimer = null;
+        try
+        {
+            _drafts.DiscardAll(Documents);
+        }
+        catch
+        {
+            // 收尾失敗唔准影響關窗。
+        }
+        _drafts.Dispose();
+    }
+
+    /// <summary>測試收尾用（等同關窗收尾，但唔刪草稿——測試要驗證草稿內容）。</summary>
+    internal void DisposeAutosave()
+    {
+        _autosaveTimer?.Stop();
+        _autosaveTimer = null;
+        _drafts.Dispose();
+    }
+
+    /// <summary>
+    /// 衝突確認後（UI 線程）：先鎖編輯（只鎖受影響文件），再行三選一流程。
     /// </summary>
     private void OnConflictDetected(IDocument document)
     {
@@ -860,10 +1057,10 @@ public class MainWindowVm : WindowVm
     }
 
     /// <summary>
-    /// Primary warning flow (MessageBox level, highly intrusive): three buttons, pick one.
-    /// - Refresh + Save As and Refresh → double-confirm dialog (proceed only on OK; cancel returns to the warning);
-    /// - Save As and Refresh → opens the Save As dialog directly (Save As loses no data, so no double confirm).
-    /// Any cancel = the conflict is unresolved, the warning reappears for another choice (editing stays locked) until an action actually completes.
+    /// 一級警告流程（MessageBox 級別、妨礙性大）：三按鈕三選一。
+    /// ・重新整理 + 另存新檔並重新整理 → 二重確認窗（確定先繼續；取消就返返去警告）；
+    /// ・另存新檔並重新整理 → 直接開另存對話框（另存唔丟資料，唔設二重確認）。
+    /// 任何取消＝衝突未處理，警告返嚟再揀（仍然鎖住編輯），直到真正完成一個行動。
     /// </summary>
     private void ShowExternalChangeWarning(Document document)
     {
@@ -884,34 +1081,34 @@ public class MainWindowVm : WindowVm
 
             switch (result)
             {
-                case MessageBoxResult.Yes: // Refresh
+                case MessageBoxResult.Yes: // 重新整理
                     if (ConfirmOverride("未儲存的編輯會遺失，真的確定嗎?")
                         && ReloadFromDiskAndResolve(document))
                         return;
                     break;
 
-                case MessageBoxResult.No: // Save
+                case MessageBoxResult.No: // 儲存
                     if (ConfirmOverride("外部編輯會遺失，真的確定嗎?")
                         && SaveLocalToDiskAndResolve(document))
                         return;
                     break;
 
-                case MessageBoxResult.Cancel: // Save As and Refresh (no double confirm)
+                case MessageBoxResult.Cancel: // 另存新檔並重新整理（唔設二重確認）
                     if (SaveAsElsewhereAndReload(document))
                         return;
                     break;
 
-                default: // Should not happen (MessageBox failed): do not loop the dialog forever, bail out
+                default: // 理論上唔會（MessageBox 失敗）：唔好無限彈框，收工
                     return;
             }
         }
     }
 
-    /// <summary>Double-confirm dialog: proceed only on OK (cancel → False → back to the primary warning).</summary>
+    /// <summary>二重確認框：確定先繼續（取消 → False → 返返去一級警告）。</summary>
     private bool ConfirmOverride(string message)
         => NativeMessageBox.ShowOkCancel(GetOwner(), message, "記事本") == MessageBoxResult.OK;
 
-    /// <summary>"Refresh": discard in-memory edits, reload from disk, catch the baseline up, unlock.</summary>
+    /// <summary>「重新整理」：丟棄內存編輯、由磁碟重載、追平基線、解鎖。</summary>
     private bool ReloadFromDiskAndResolve(Document document)
     {
         var path = document.Metadata.FilePath;
@@ -931,7 +1128,7 @@ public class MainWindowVm : WindowVm
         }
     }
 
-    /// <summary>"Save": write in-memory content to disk (the self-trigger guard catches the baseline up via OnSelfSaved), unlock.</summary>
+    /// <summary>「儲存」：內存內容寫入磁碟（自激防護由 OnSelfSaved 追平基線），解鎖。</summary>
     private bool SaveLocalToDiskAndResolve(Document document)
     {
         var path = document.Metadata.FilePath;
@@ -939,7 +1136,7 @@ public class MainWindowVm : WindowVm
             return false;
         try
         {
-            _documentService.Save(document); // same pipeline as a normal Ctrl+S
+            _documentService.Save(document); // 同正常 Ctrl+S 同一條管線
             _conflictMonitor.OnSelfSaved(document);
             ResolveConflict(document);
             return true;
@@ -952,8 +1149,8 @@ public class MainWindowVm : WindowVm
     }
 
     /// <summary>
-    /// "Save As and Refresh": write the in-memory edits to a location the user picks (the original edits are kept in the saved-as file),
-    /// then reload from the original path on disk (the editor shows the disk version and the document is not repointed), and unlock.
+    /// 「另存新檔並重新整理」：內存編輯寫去用戶另選嘅位置（原編輯保留喺另存檔），
+    /// 再從原路徑磁碟重載（編輯區顯示磁碟版、唔 repoint 文件），解鎖。
     /// </summary>
     private bool SaveAsElsewhereAndReload(Document document)
     {
@@ -961,14 +1158,14 @@ public class MainWindowVm : WindowVm
         if (string.IsNullOrEmpty(originalPath))
             return false;
 
-        var targetPath = OpenSaveFileDialogHandler?.Invoke(); // SaveFileDialog (the user picks the location freely)
+        var targetPath = OpenSaveFileDialogHandler?.Invoke(); // SaveFileDialog（用戶自由選位置）
         if (string.IsNullOrEmpty(targetPath))
-            return false; // the user cancelled Save As → back to the primary warning for another choice
+            return false; // 用戶取消另存 → 返去一級警告再揀
 
         try
         {
-            File.WriteAllText(targetPath, document.Content); // the original in-memory edits stay in the saved-as file
-            document.Content = File.ReadAllText(originalPath); // editor shows the disk original
+            File.WriteAllText(targetPath, document.Content); // 原內存編輯留在另存檔
+            document.Content = File.ReadAllText(originalPath); // 編輯區＝磁碟原版
             document.MarkSaved();
             ResolveConflict(document);
             return true;
@@ -982,9 +1179,9 @@ public class MainWindowVm : WindowVm
 
     private void ResolveConflict(IDocument document)
     {
-        _conflictMonitor.OnResolved(document); // clear the warning state and catch the baseline up to disk
+        _conflictMonitor.OnResolved(document); // 收返警告狀態＋基線追平磁碟
         if (document is Document doc)
-            doc.IsConflictLocked = false;     // unlock (browse-mode read-only is not mistaken for a lock — the expression is an OR)
+            doc.IsConflictLocked = false;     // 解鎖（瀏覽態嘅只讀唔會誤解禁——算式係 OR）
     }
 
     private IntPtr GetOwner()

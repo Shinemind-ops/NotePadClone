@@ -285,16 +285,16 @@ int x = 1;
         }
     }
 
-    // ===== Segmented incremental rendering (RenderIncrementalIntoAsync) =====
+    // ===== 分段增量渲染（RenderIncrementalIntoAsync） =====
 
-    // No-op gate: every await completes immediately → the whole incremental pipeline runs synchronously on the test thread (STA), with zero Dispatcher dependency.
+    // No-op 閘道：所有 await 即刻完成 → 成個增量管線喺測試線程（STA）同步行，零依賴 Dispatcher。
     private static Task NoOpGate(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         return Task.CompletedTask;
     }
 
-    /// <summary>Builds a large table markdown of bodyRows × cols (plus a header row) to exercise the incremental path.</summary>
+    /// <summary>生成一個 bodyRows × cols（再加表頭行）嘅大表 markdown，方便測試增量路徑。</summary>
     private static string BuildBigTableMd(int bodyRows, int cols)
     {
         var sb = new StringBuilder();
@@ -342,8 +342,8 @@ int x = 1;
         }
 
         Assert.That(progress[^1], Is.EqualTo(1.0), "最後一格進度必須 = 100%");
-        // header tick + at least 2 body batches + final 1.0 = >=3 ticks (batch size 25 measured 4) —
-        // proving progress advances in segments rather than all at once; the tick count varies with the batch count and is not pinned, only guaranteeing "something in between".
+        // 表頭計錢 + 至少 2 組表體批 + 收尾 1.0 = ≥3 個刻度（批大小 25 實測 4 個）——
+        // 證明進度係分段跳、唔係一次過；刻度數隨批數變化，唔綁死，只保證「中間有段」。
         Assert.That(progress.Count, Is.GreaterThan(2), "大表要有中途進度刻度(證明分批跳)");
         for (var n = 1; n < progress.Count; n++)
             Assert.That(progress[n], Is.GreaterThanOrEqualTo(progress[n - 1]), "進度要單調上升");
@@ -377,7 +377,7 @@ int x = 1;
     [Apartment(ApartmentState.STA)]
     public void RenderIncremental_CancelMidRender_AbortsCleanly()
     {
-        var md = BuildBigTableMd(60, 8); // 60×8=480 grid lines, far above the threshold
+        var md = BuildBigTableMd(60, 8); // 60×8=480 格線,遠超阈值
         var incDoc = MarkdownToFlowDocument.CreateDocument();
         using var cts = new CancellationTokenSource();
         var steps = 0;
@@ -387,7 +387,7 @@ int x = 1;
                 incDoc, md,
                 _ =>
                 {
-                    // cancel after the header + first few rows are attached — simulates the user switching away / opening a new file mid-render
+                    // 掛咗表頭+頭幾行之後取消——模擬用戶中途切走/開新檔
                     if (++steps >= 3)
                         cts.Cancel();
                 },
@@ -401,19 +401,19 @@ int x = 1;
     [Test]
     public void ShouldRenderIncrementally_ThresholdSplitsSmallAndBig()
     {
-        // small table within a few dozen grid lines: 5×4=20 grid lines → 20×5=100 units < 300 → synchronous build (near-instant)
+        // 幾十格線內嘅小表:5×4=20 格線 → 20×5=100 單元 < 300 → 同步構建(近乎即時)
         var small = BuildBigTableMd(4, 5);
         Assert.That(MarkdownToFlowDocument.ShouldRenderIncrementally(small), Is.False,
             "20 格線小表要極速同步構建");
 
-        // big table: 80×8=640 grid lines → 648×5=3240 units >> 250 → incremental
+        // 大表:80×8=640 格線 → 648×5=3240 單元 ≫ 250 → 行增量
         var big = BuildBigTableMd(80, 8);
         Assert.That(MarkdownToFlowDocument.ShouldRenderIncrementally(big), Is.True,
             "640 格線一定要行增量");
         Assert.That(MarkdownToFlowDocument.EstimateRenderUnits(big),
             Is.EqualTo(648 * MarkdownToFlowDocument.CellUnitCost), "成本模型:648 格 × CellUnitCost");
 
-        // large plain-text file (no table): single paragraph of 100 lines → 100 units < 250 → still synchronous (no progress bar for text files)
+        // 純文字大檔(無表):單段 100 行 → 100 單元 < 250 → 照舊同步(唔會為文字檔彈進度條)
         var text = string.Join("\n", Enumerable.Range(0, 100).Select(_ => "普通段落文字一行。"));
         Assert.That(MarkdownToFlowDocument.ShouldRenderIncrementally(text), Is.False,
             "100 行純文字同步構建就夠快,唔使行增量");
@@ -423,9 +423,9 @@ int x = 1;
     [Apartment(ApartmentState.STA)]
     public async Task FixTableColumnWidths_SetsFinitePixelWidths_NoLayoutNeeded()
     {
-        // Column-width fixing must be pure text measurement (FormattedText) with zero UI layout —
-        // a 1500-cell table must not hit the per-cell ~6ms TextBox template measurement again (9.4s freeze). This test runs
-        // in an environment with no Application (dip fallback 1.0), so only truly avoiding WPF layout keeps it from hanging in the STA test.
+        // 欄寬固定必須純文字量度（FormattedText）、零 UI layout——
+        // 大表 1500 格唔可以再踩每格 ~6ms 嘅 TextBox 模板測量（凍 9.4s）。呢個測試喺無 Application 環境
+        // 跑（dip fallback 1.0），只有真係「唔行 WPF 佈局」先唔會 hang 死喺 STA 測試度。
         var md = BuildBigTableMd(30, 6);
         var doc = MarkdownToFlowDocument.CreateDocument();
         await MarkdownToFlowDocument.RenderIncrementalIntoAsync(doc, md, _ => { }, CancellationToken.None, NoOpGate);
@@ -441,7 +441,7 @@ int x = 1;
             Assert.That(def.Width.Value, Is.GreaterThanOrEqualTo(20), "欄寬要有下限，防文字全迫一齊");
             Assert.That(double.IsFinite(def.Width.Value), Is.True, "欄寬唔可以係 Infinity/NaN");
         }
-        // structure unchanged after fixing the widths
+        // 固定寬度之後結構原封不動
         var header = GetRowCells(grid, 0);
         Assert.That(GetCellTextBox(header[0]).Text, Is.EqualTo("欄1"));
         Assert.That(grid.RowDefinitions.Count, Is.EqualTo(31), "表頭 + 30 表體行");
@@ -451,7 +451,7 @@ int x = 1;
     [Apartment(ApartmentState.STA)]
     public async Task DetachBodyRows_ReAdd_RoundTripsEveryCell()
     {
-        // Core mechanics of batched attach — detach the body rows (header left behind) → push them all back, with cell count/content/row-column positions unchanged.
+        // 分批 attach 嘅基礎機械——拆走表體行（表頭留低）→ 全部塞返入去，格數/內容/行列位置完全冇走樣。
         const int rows = 25;
         const int cols = 5;
         var md = BuildBigTableMd(rows, cols);
@@ -485,8 +485,8 @@ int x = 1;
     [Apartment(ApartmentState.STA)]
     public async Task DetachBodyRowsAsync_MultiSlice_SameAsSync()
     {
-        // The async detach used by the production path (10 rows per batch, gates between batches) — the result must match the synchronous version exactly:
-        // body-row count, header left behind, batch slicing (31 rows → 4 batches) all correct, and every cell's row/column and text unchanged after the round-trip.
+        // 生產路徑用嘅異步拆離（每批 10 行、批間閘道）——結果必須同同步版一模一樣：
+        // 表體行數、表頭留低、批次切片（31 行 → 4 批）都啱，round-trip 後每格行列同文字不變。
         const int rows = 31;
         const int cols = 5;
         var md = BuildBigTableMd(rows, cols);
@@ -503,7 +503,7 @@ int x = 1;
             doc, CancellationToken.None, NoOpGate);
         Assert.That(body.Count, Is.EqualTo(rows), "拆走嘅表體行數 = 表體行數");
         Assert.That(grid.Children.Count, Is.EqualTo(cols), "拆完之後淨返表頭一行");
-        // batch slicing: each chunk holds at most 10 rows, and row numbers must match the data
+        // 批次切片：每一塊最多 10 行，行號要同 data 一致
         var rowNos = body.Select(b => b.Row).ToArray();
         Assert.That(rowNos, Is.EqualTo(Enumerable.Range(1, rows)), "拆離批次順序 = 1..31（排好序）");
 

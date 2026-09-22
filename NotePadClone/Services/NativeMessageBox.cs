@@ -7,16 +7,16 @@ using System.Windows;
 namespace NotePadClone.Services;
 
 /// <summary>
-/// Native MessageBox helper (standard #32770 dialog, directly locatable via Win32 during testing).
-/// (1) Three-button warning: the standard MessageBox cannot customize button text, so once the
-///    dialog appears a background thread locates the three buttons via GetDlgItem (fixed Control
-///    IDs: IDYES=6 / IDNO=7 / IDCANCEL=2) and SetWindowText renames them to the specified labels.
-/// (2) Double-confirmation box: OKCancel; error prompt: OK.
-/// All use the main window as owner (MB_APPLMODAL disables the owner until the user answers, which is intrusive: the user must finish before continuing).
+/// 原生 MessageBox 工具（標準 #32770 對話框，自測用 Win32 直查得到）。
+/// ① 三按鈕一級警告：標準 MessageBox 冇得自訂按鈕文字，所以喺對話框出現後用後台執行緒
+///    經 GetDlgItem 揾到三粒按鈕（固定 Control ID：IDYES=6 / IDNO=7 / IDCANCEL=2），
+///    SetWindowText 改成規格指定嘅「重新整理／儲存／另存新檔並重新整理」。
+/// ② 二重確認框：OKCancel；錯誤提示：OK。
+/// 全部以主窗口做 owner（MB_APPLMODAL 會停用 owner 直到用戶答完＝妨礙性大、要人處理完先繼續到）。
 /// </summary>
 public static class NativeMessageBox
 {
-    // Native MessageBox button Control IDs (values match MessageBoxResult: OK=1 / Cancel=2 / Yes=6 / No=7)
+    // 原生 MessageBox 按鈕 Control ID（數值同 MessageBoxResult 一致：OK=1 / Cancel=2 / Yes=6 / No=7）
     private const uint MbOk = 0x00000000;
     private const uint MbOkCancel = 0x00000001;
     private const uint MbYesNoCancel = 0x00000003;
@@ -56,16 +56,16 @@ public static class NativeMessageBox
     private const uint GwOwner = 4;
     private const string StandardDialogClass = "#32770";
 
-    // ===== Warning dialog: strip the system button area =====
-    // A standard MessageBox always has WS_SYSMENU: top-right minimize/maximize/close plus the top-left
-    // system icon—an escape hatch for a warning that must be answered first (a missing button hides an unresolved conflict).
+    // ===== 一級警告對話框拆走系統按鈕區 =====
+    // 標準 MessageBox 一定有 WS_SYSMENU：右上角（最小化／最大化／關閉）＋左上角系統圖示，
+    // 對一個「要人答完三選一先繼續到」嘅警告嚟講係走佬門（掣唔見咗就冇人知衝突未解決）。
     private const int GwlStyle = -16;
     private const int WsSysMenu = 0x00080000;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpFrameChanged = 0x0020;
-    private const int ScClose = 0xF060;              // "Close" in the system menu
+    private const int ScClose = 0xF060;              // 系統選單嘅「關閉」
     private const uint MfByCommand = 0x00000000;
     private const uint MfGrayed = 0x00000001;
 
@@ -87,8 +87,8 @@ public static class NativeMessageBox
     private static extern uint EnableMenuItem(IntPtr hMenu, uint uIDEnableItem, uint uEnable);
 
     /// <summary>
-    /// Three-button warning (for external-change conflicts). Once shown, the three buttons are renamed to the given labels.
-    /// Returns Yes (= "Refresh") / No (= "Save") / Cancel (= "Save As and Refresh").
+    /// 三按鈕一級警告（外部改動衝突專用）。畫面出現後三粒按鈕會被改成指定標籤。
+    /// 返回 Yes（=「重新整理」）／No（=「儲存」）／Cancel（=「另存新檔並重新整理」）。
     /// </summary>
     public static MessageBoxResult ShowYesNoCancelWithLabels(
         IntPtr owner, string message, string caption,
@@ -104,27 +104,27 @@ public static class NativeMessageBox
         try
         {
             var result = MessageBoxW(owner, message, caption, MbYesNoCancel | MbIconWarning | MbDefButton2);
-            // MB_YESNOCANCEL: buttons share the OK/Cancel/Yes/No Control IDs, so returns 6/7/2 map directly to MessageBoxResult
+            // MB_YESNOCANCEL：按鈕 = OK/Cancel/Yes/No 同一套 Control ID，返回 6/7/2 直接對應 MessageBoxResult
             return (MessageBoxResult)result;
         }
         finally
         {
-            renameDone.Set(); // Dialog is gone; the rename thread exits
+            renameDone.Set(); // 對話框已收，改名執行緒退出
         }
     }
 
-    /// <summary>Double-confirmation box (confirm = OK; cancel = Cancel).</summary>
+    /// <summary>二重確認框（確定 = OK；取消 = Cancel）。</summary>
     public static MessageBoxResult ShowOkCancel(IntPtr owner, string message, string caption)
         => (MessageBoxResult)MessageBoxW(owner, message, caption, MbOkCancel | MbIconWarning);
 
-    /// <summary>Error prompt (single OK button).</summary>
+    /// <summary>錯誤提示（單一確定鈕）。</summary>
     public static void ShowError(IntPtr owner, string message, string caption)
         => MessageBoxW(owner, message, caption, MbOk | MbIconError);
 
     /// <summary>
-    /// While the MessageBox is up (its own modal loop), poll for the #32770 dialog,
-    /// rename the three Yes/No/Cancel buttons by fixed Control ID, and strip the system button area.
-    /// Filter by owner (GetWindow GW_OWNER): with multiple windows (OpenNewWindow) each warning is renamed correctly.
+    /// 喺 MessageBox 出現期間（自己嘅 modal loop 度）輪詢返個 #32770 對話框，
+    /// 用固定 Control ID 定位 Yes/No/Cancel 三粒按鈕改名，同時拆走系統按鈕區。
+    /// 用 owner（GetWindow GW_OWNER）過濾：多窗口（OpenNewWindow）各自嘅警告唔會改錯。
     /// </summary>
     private static void RenameLoop(IntPtr owner, ManualResetEventSlim renameDone, string yes, string no, string cancel)
     {
@@ -137,21 +137,21 @@ public static class NativeMessageBox
             SetWindowText(GetDlgItem(hwnd, IdYes), yes);
             SetWindowText(GetDlgItem(hwnd, IdNo), no);
             SetWindowText(GetDlgItem(hwnd, IdCancel), cancel);
-            FitButtonLabels(hwnd);   // After renaming, widen to fit the text; otherwise long labels are clipped on both sides
+            FitButtonLabels(hwnd);   // 改名之後要跟文字拉闊,否則長標籤左右齊截
             renameDone.Set();
             return;
         }
     }
 
-    // ===== Re-measure width to fit the text after renaming =====
-    // Root cause: native MessageBox buttons are sized for their own short labels (Yes/No/Cancel),
-    //       so after SetWindowText sets a 9-character label the button does not widen
-    //       -> text is clipped on both sides (real-window test: button 88px, text 99px wide, zero padding).
-    // Fix: measure the text with the button's own font, then widen via SetWindowPos; if the three buttons don't fit, widen the whole dialog.
-    // Hard constraints: ESC/IDCANCEL semantics, Control IDs 6/7/2, and the system-button strip / Alt+F4 interception must not change.
+    // ===== 改名之後跟文字重新量寬 =====
+    // 根因：原生 MessageBox 嘅按鈕係跟佢自己嘅短標籤（是／否／取消）配死闊度，
+    //       SetWindowText 改成「另存新檔並重新整理」9 個中文字之後按鈕冇跟住變闊
+    //       → 文字左右齊截（真窗實測：按鈕 88px、文字實寬 99px、墨水頂到兩邊 0 空白）。
+    // 修法：用「按鈕自己嘅字體」量文字實寬，再 SetWindowPos 拉闊；三粒總闊唔夠位就成個對話框加闊。
+    // 紅線：ESC＝IDCANCEL 語義、Control ID 6/7/2、系統按鈕剝除／Alt+F4 攔截全部唔郁。
     private const int WM_GETFONT = 0x0031;
-    private const int MinButtonPaddingPx = 12;      // Spec: at least 12px total left+right
-    private const int DialogSideMarginPx = 8;       // Minimum gap between the button group and the dialog edge
+    private const int MinButtonPaddingPx = 12;      // 規格：左右加埋 ≥12px
+    private const int DialogSideMarginPx = 8;       // 按鈕組同對話框邊最少留幾多
     private const uint SwpNoActivate = 0x0010;
     private const uint SpiGetWorkArea = 0x0030;
 
@@ -236,16 +236,16 @@ public static class NativeMessageBox
     private sealed class ButtonBox
     {
         public IntPtr Hwnd;
-        public RECT Rect;    // Dialog client coordinates
-        public int Want;     // Desired width (px, only grows, never shrinks)
+        public RECT Rect;    // 對話框 client 座標
+        public int Want;     // 想用嘅闊度（px，只加唔減）
     }
 
     /// <summary>
-    /// Re-measure and re-lay out the three buttons to fit their label text.
-    /// (1) Each Want = max(current width, text width + padding) (only grows; short labels stay as-is);
-    /// (2) Keep the original gaps and group center (however the system centered it, keep it);
-    /// (3) If space runs out, widen the whole dialog (symmetric expansion keeps the center, then clamp to the work area), then place the buttons;
-    /// (4) All three share one top/bottom = bottom-aligned (as a standard MessageBox already is).
+    /// 三粒按鈕跟標籤文字重新量寬／重排。
+    /// ① 每粒 Want = max(現有闊, 文字實寬 + padding)（只加唔減，短標籤維持原狀）；
+    /// ② 間距照舊、整組保持原本中心點（系統原本點置中就點置中）；
+    /// ③ 位唔夠就成個對話框加闊（左右對稱擴＝中心唔郁，再夾返落工作區），然後放按鈕；
+    /// ④ 三粒共用同一 top／bottom＝底部對齊（標準 MessageBox 本身就係咁）。
     /// </summary>
     private static bool FitButtonLabels(IntPtr dlg)
     {
@@ -257,7 +257,7 @@ public static class NativeMessageBox
                 var h = GetDlgItem(dlg, id);
                 if (h == IntPtr.Zero || !GetWindowRect(h, out var r))
                     continue;
-                MapWindowPoints(IntPtr.Zero, dlg, ref r, 2);   // screen coords -> dialog client coords
+                MapWindowPoints(IntPtr.Zero, dlg, ref r, 2);   // 幕座標 → 對話框 client 座標
                 var text = GetWindowTextOf(h);
                 var want = Math.Max(r.Right - r.Left, MeasureTextWidthPx(h, text) + ButtonPaddingPx(dlg));
                 boxes.Add(new ButtonBox { Hwnd = h, Rect = r, Want = want });
@@ -283,7 +283,7 @@ public static class NativeMessageBox
             int overflow = Math.Max(DialogSideMarginPx - groupLeft,
                                     groupLeft + total - (clientWidth - DialogSideMarginPx));
             if (overflow > 0 && WidenDialog(dlg, overflow))
-                groupLeft += overflow / 2;   // Dialog expanded left by half -> the client origin shifts along
+                groupLeft += overflow / 2;   // 對話框向左擴咗一半 → client 原點跟住移
 
             int top = int.MaxValue, bottom = int.MinValue;
             foreach (var b in boxes)
@@ -305,14 +305,14 @@ public static class NativeMessageBox
         }
         catch
         {
-            // Hard constraint: never let a failed measure/widen break the warning flow (worst case: text stays clipped, no worse).
+            // 紅線：量唔到／拉唔到都唔准炸警告流程（最壞情況＝照舊截字，唔會更差）。
             return false;
         }
     }
 
     /// <summary>
-    /// Widen the dialog by extra px—expand symmetrically (center unchanged), then clamp to the work area so it stays on screen.
-    /// Hard constraint: do not use SWP_FRAMECHANGED—WS_SYSMENU was already cleared; do not bring it back here.
+    /// 對話框加闊 extra px——左右對稱擴（中心唔郁），再夾返落工作區唔好頂出螢幕。
+    /// 紅線：唔用 SWP_FRAMECHANGED——已經清走 WS_SYSMENU，唔准喺呢度整返出嚟。
     /// </summary>
     private static bool WidenDialog(IntPtr dlg, int extra)
     {
@@ -337,11 +337,11 @@ public static class NativeMessageBox
     }
 
     /// <summary>
-    /// Measure text width in real window pixels: WM_GETFONT gets the button font, GetObject reads the LOGFONT,
-    /// create a local copy in this process (CreateFontIndirect), select it into a memory DC, then GetTextExtentPoint32.
-    /// Note (hit this in testing): do not SelectObject another window's HFONT into the DC—it fails silently across processes,
-    /// so you measure the DC default font instead (tested: 60px for 4 chars vs the true 44px, an over-wide result);
-    /// GetDC(button) has the same problem. A local copy of the font is the most reliable, and it honors DPI (no 96dpi assumption).
+    /// 量文字實寬（窗口實際像素）——WM_GETFONT 攞按鈕字體 → GetObject 讀 LOGFONT
+    /// → 喺本進程複製一份（CreateFontIndirect）→ 入記憶體 DC → GetTextExtentPoint32。
+    /// 註（實測踩過）：唔可以就咁將別的窗口嘅 HFONT SelectObject 入 DC——跨進程會靜靜哋失敗，
+    /// 度出嚟其實係 DC 默認字體（實測 4 字 60px vs 真值 44px，會拉得過闊）；
+    /// 亦唔可以用 GetDC(按鈕)：同上。自己複製一份字體最穩陣，DPI 亦跟足（唔假設 96dpi）。
     /// </summary>
     private static int MeasureTextWidthPx(IntPtr button, string text)
     {
@@ -376,7 +376,7 @@ public static class NativeMessageBox
         }
     }
 
-    /// <summary>Minimum total left+right padding for a button (scales with DPI, no 96dpi assumption).</summary>
+    /// <summary>按鈕左右加埋最少留幾多空白（跟 DPI 放大，唔假設 96dpi）。</summary>
     private static int ButtonPaddingPx(IntPtr dlg)
     {
         var dpi = 96u;
@@ -388,7 +388,7 @@ public static class NativeMessageBox
         }
         catch
         {
-            // Older systems lack GetDpiForWindow: use 96 (= the 12px floor).
+            // 舊系統冇 GetDpiForWindow：用 96（＝12px 下限）照做。
         }
         return Math.Max(MinButtonPaddingPx, (int)Math.Ceiling(MinButtonPaddingPx * dpi / 96.0));
     }
@@ -401,13 +401,13 @@ public static class NativeMessageBox
     }
 
     /// <summary>
-    /// Warning-only: strip the system buttons at the right of the title bar (and the top-left system icon / Alt+Space menu),
-    /// then hook a wndproc on the dialog to intercept SC_CLOSE (blocking Alt+F4).
-    /// (1) Clear WS_SYSMENU then SWP_FRAMECHANGED to make the system recompute the non-client area = the whole button area disappears;
-    /// (2) GetSystemMenu + EnableMenuItem(SC_CLOSE, MF_GRAYED) grays out "Close" (per spec)—but in testing this
-    ///    is a no-op here: after clearing WS_SYSMENU the menu no longer reaches SC_CLOSE (returns -1) and Alt+F4 still closes;
-    ///    what actually blocks it is InstallCloseGuard below.
-    /// Hard constraint: do not touch ESC—ESC is the dialog's own IDCANCEL keyboard handling, unrelated to the system menu; behavior stays (="Save As and Refresh").
+    /// 一級警告專用——拆走標題列右邊嘅系統按鈕區（連左上角系統圖示／Alt+Space 系統選單），
+    /// 再喺對話框掛一層 wndproc 攔 SC_CLOSE（擋 Alt+F4）。
+    /// ① 清 WS_SYSMENU 再 SWP_FRAMECHANGED 叫系統重新計算非客戶區＝整個系統按鈕區消失；
+    /// ② GetSystemMenu + EnableMenuItem(SC_CLOSE, MF_GRAYED) 灰掉「關閉」（按規格指定）——但實測喺
+    ///    呢個環境係空轉：清咗 WS_SYSMENU 之後個選單已經唔到 SC_CLOSE（回 -1），Alt+F4 照閂；
+    ///    真正落閘嘅係下面 InstallCloseGuard。
+    /// 紅線：唔郁 ESC——ESC 係對話框自己嘅 IDCANCEL 鍵盤處理，同系統選單無關，行為照舊（＝「另存新檔並重新整理」）。
     /// </summary>
     private static void StripSystemButtons(IntPtr hwnd)
     {
@@ -426,22 +426,22 @@ public static class NativeMessageBox
         }
         catch
         {
-            // Hard constraint: never let a failed strip break the warning flow (worst case: the close button stays).
+            // 紅線：拆唔到都唔准炸警告流程（最壞情況＝照舊有個關閉掣）
         }
     }
 
-    // ===== Block Alt+F4 =====
-    // Real-window test (scripted matrix probe: real keyboard Alt+F4, dialog truly foreground, foreground hit confirmed):
-    // Clearing WS_SYSMENU + EnableMenuItem(SC_CLOSE, MF_GRAYED) alone does not block Alt+F4
-    // —the system turns Alt+F4 into WM_SYSCOMMAND/SC_CLOSE sent straight to the window proc, and DefDlgProc still handles and closes.
-    // (Aside: after clearing WS_SYSMENU, the menu from GetSystemMenu no longer finds SC_CLOSE,
-    //   EnableMenuItem returns -1 = no-op—so the two lines above don't count.)
-    // So hook a wndproc on the dialog and swallow only the SC_CLOSE message.
-    // Hard constraint: ESC = WM_KEYDOWN/VK_ESCAPE goes through the dialog manager as WM_COMMAND/IDCANCEL,
-    //       never through this path—ESC behavior (= Cancel = Save As and Refresh) is untouched.
+    // ===== 擋 Alt+F4 =====
+    // 真窗實測（probe_cc120_r4_matrix.py：真鍵盤 Alt+F4、對話框真前景、前景命中已確認）：
+    // 淨係清 WS_SYSMENU ＋ EnableMenuItem(SC_CLOSE, MF_GRAYED) 係擋唔住 Alt+F4 嘅
+    // ——Alt+F4 由系統化成 WM_SYSCOMMAND/SC_CLOSE 直接送去窗口程序，DefDlgProc 照收照閂。
+    // （順帶：清咗 WS_SYSMENU 之後 GetSystemMenu 出嘅選單已經揾唔到 SC_CLOSE，
+    //   EnableMenuItem 回 -1＝空轉——所以上面嗰兩句唔可以當數。）
+    // 所以喺對話框掛一層 wndproc，淨係吞 SC_CLOSE 呢一個訊息。
+    // 紅線：ESC＝WM_KEYDOWN/VK_ESCAPE，經對話框管理器出 WM_COMMAND/IDCANCEL，
+    //       完全唔經呢條路——ESC 行為（＝取消＝另存新檔並重新整理）原封不動。
     private const uint WmSysCommand = 0x0112;
     private const uint WmNcDestroy = 0x0082;
-    private const long ScCloseMask = 0xFFF0;          // The low 4 bits of WM_SYSCOMMAND are reserved by the system
+    private const long ScCloseMask = 0xFFF0;          // WM_SYSCOMMAND 低 4 bit 係系統自用
     private const int GwlWndProc = -4;
 
     private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -462,13 +462,13 @@ public static class NativeMessageBox
     private sealed class CloseGuard
     {
         public IntPtr PrevProc;
-        public WndProcDelegate Proc = null!;   // Must keep a reference: letting go leaves unmanaged code pointing at a collected delegate
+        public WndProcDelegate Proc = null!;   // 一定要留引用：放走＝unmanaged 指向已回收嘅 delegate
     }
 
     private static readonly Dictionary<IntPtr, CloseGuard> Guards = new();
     private static readonly object GuardsLock = new();
 
-    /// <summary>Hook a wndproc on the dialog to intercept SC_CLOSE (= the Alt+F4 path). Skip if already hooked.</summary>
+    /// <summary>喺對話框掛 wndproc 攔 SC_CLOSE（＝Alt+F4 條路）。已經掛過就唔重覆掛。</summary>
     private static void InstallCloseGuard(IntPtr hwnd)
     {
         lock (GuardsLock)
@@ -494,7 +494,7 @@ public static class NativeMessageBox
 
         if (msg == WmNcDestroy)
         {
-            // Dialog is gone: restore the previous wndproc and release the delegate (order matters)
+            // 對話框收咗：還原原 wndproc ＋ 放走 delegate（順序唔可以掉亂）
             lock (GuardsLock)
                 Guards.Remove(hWnd);
             try
@@ -503,12 +503,12 @@ public static class NativeMessageBox
             }
             catch
             {
-                // Never throw even if the restore fails (the window is already being destroyed)
+                // 還原唔到都唔准炸（窗口已經喺銷毀程序度）
             }
             return CallWindowProc(guard.PrevProc, hWnd, msg, wParam, lParam);
         }
 
-        // Alt+F4 -> WM_SYSCOMMAND/SC_CLOSE: swallow it so the dialog keeps waiting for the user's choice.
+        // Alt+F4 → WM_SYSCOMMAND/SC_CLOSE：吞佢，對話框繼續等用戶三選一。
         if (msg == WmSysCommand && (wParam.ToInt64() & ScCloseMask) == ScClose)
             return IntPtr.Zero;
 
@@ -523,7 +523,7 @@ public static class NativeMessageBox
         {
             if (hWnd != owner && GetClassNameOf(hWnd) == StandardDialogClass)
             {
-                // Prefer filtering by owner; when owner is passed, only the dialog it owns qualifies.
+                // 優先按 owner 過濾；owner 傳入時只有歸佢管嘅嗰個對話框啱。
                 if (owner != IntPtr.Zero)
                 {
                     if (GetWindow(hWnd, GwOwner) == owner)

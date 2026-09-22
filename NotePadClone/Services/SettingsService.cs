@@ -49,9 +49,9 @@ public sealed class SettingsService
         set => SetBool("ShowLineNumbers", value);
     }
 
-    // ===== Per-switch default state for NEW windows.
+    // ===== per-switch default state for NEW windows.
     // "Current state" (each window) and "new-window default state" are two separate value sets;
-    // these are the persisted defaults, written ONLY by the "new-document defaults" panel. =====
+    // these are the persisted defaults, written ONLY by the 「新檔默認值設置」 panel. =====
 
     /// <summary>New-window default theme; true = dark (matches the app's original default).</summary>
     public bool DefaultDarkTheme
@@ -60,35 +60,35 @@ public sealed class SettingsService
         set => SetBool("DefaultDarkTheme", value);
     }
 
-    /// <summary>New-window default for the left file-tree sidebar.</summary>
+    /// <summary>New-window default for the left file-tree sidebar (側欄).</summary>
     public bool DefaultShowSidePanel
     {
         get => GetBool("DefaultShowSidePanel", true);
         set => SetBool("DefaultShowSidePanel", value);
     }
 
-    /// <summary>New-window default for Markdown browse mode (browse / edit); only applies to .md/.markdown docs.</summary>
+    /// <summary>New-window default for Markdown browse mode (瀏覽 / 編輯); only applies to .md/.markdown docs.</summary>
     public bool DefaultBrowseMode
     {
         get => GetBool("DefaultBrowseMode", false);
         set => SetBool("DefaultBrowseMode", value);
     }
 
-    /// <summary>New-window default for auto-wrap.</summary>
+    /// <summary>New-window default for auto-wrap (自動換行).</summary>
     public bool DefaultWordWrap
     {
         get => GetBool("DefaultWordWrap", true);
         set => SetBool("DefaultWordWrap", value);
     }
 
-    /// <summary>New-window default for the top file-path bar.</summary>
+    /// <summary>New-window default for the top file-path bar (顯示文件路徑列).</summary>
     public bool DefaultShowPathBar
     {
         get => GetBool("DefaultShowPathBar", false);
         set => SetBool("DefaultShowPathBar", value);
     }
 
-    /// <summary>New-window default for the right sidebar itself.</summary>
+    /// <summary>New-window default for the right sidebar (右側欄) itself.</summary>
     public bool DefaultShowRightSidebar
     {
         get => GetBool("DefaultShowRightSidebar", true);

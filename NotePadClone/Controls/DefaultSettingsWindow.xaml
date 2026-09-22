@@ -17,8 +17,8 @@
         FontFamily="{materialDesign:MaterialDesignFont}"
         Style="{StaticResource MaterialDesignWindowChrome}">
 
-    <!-- Panel for the default settings of new files. Every toggle (including the right sidebar itself) defaults to its on/off state,
-         changed only here and written to SettingsService; toggling while the window is running does not affect the defaults. -->
+    <!-- 新檔默認值設置面板。所有滑動開關（含右側欄本身）預設 開/關，
+         只在此處更改並寫入 SettingsService；視窗運行中的撥動不影響默認態。 -->
     <Window.Resources>
         <Style x:Key="DialogToggleLabel"
                TargetType="{x:Type TextBlock}"

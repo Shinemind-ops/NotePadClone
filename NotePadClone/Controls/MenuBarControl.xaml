@@ -47,8 +47,8 @@
             <MenuItem Command="{Binding ExitApplicationCommand}"
                       Header="結束(_X)" />
         </MenuItem>
-        <!-- The View menu keeps only two items — the checkable Show/Hide right sidebar (Ctrl+R)
-             plus "Default settings for new files..." (opens the defaults panel, persisted). The old word-wrap/path-bar toggles moved into the right sidebar. -->
+        <!-- 檢視(V)選單最終只保留兩項 —— 勾選式「顯示/隱藏右側欄」（Ctrl+R）
+             ＋ 「新檔默認值設置…」（開啟默認態面板，持久化）。原自動換行/路徑列已搬入右側欄。 -->
         <MenuItem Header="檢視(_V)">
             <MenuItem Header="顯示/隱藏右側欄(_S)"
                       IsCheckable="True"

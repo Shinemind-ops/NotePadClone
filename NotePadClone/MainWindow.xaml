@@ -26,9 +26,8 @@
         <valueConverter:IntToStringConverter x:Key="IntToStringConverter" />
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <valueConverter:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
-        <!-- Accent button style: in dark mode the DeepPurple border/icon is too dim (low contrast, hard
-             on the eyes), so use bright ice blue #4FC3F7 (high contrast on black); light mode keeps the
-             theme purple. Switches live with VM.IsDarkTheme. -->
+        <!-- 強調色按鈕樣式——夜晚模式下 DeepPurple 邊框/圖標亮度唔夠（保護色，睇壞眼），
+             換成亮冰藍 #4FC3F7（黑底高對比）；白天模式保留主題紫。跟 VM.IsDarkTheme 即時切換。 -->
         <Style x:Key="AccentOutlinedButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
@@ -72,7 +71,7 @@
                     Key="W"
                     Modifiers="Control+Shift" />
 
-        <!-- Keyboard shortcut to toggle right sidebar visibility -->
+        <!-- 快捷鍵切換右側欄顯示/隱藏 -->
         <KeyBinding Command="{Binding ToggleRightSidebarCommand}"
                     Key="R"
                     Modifiers="Control" />
@@ -82,7 +81,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />     <!-- Menu Bar Row -->
             <RowDefinition Height="Auto" />     <!-- File Path Bar Row (mod addition) -->
-            <RowDefinition Height="*" />        <!-- Editor Area + Left/Right Sidebar Row (the former row-4 status bar was removed) -->
+            <RowDefinition Height="*" />        <!-- Editor Area + Left/Right Sidebar Row (原第 4 列狀態欄已刪除) -->
         </Grid.RowDefinitions>
 
         <!--Menu Bar-->
@@ -123,7 +122,7 @@
                 </TextBox>
         </DockPanel>
 
-        <!-- v1.2 mod: left file-tree sidebar + editor area; + right sidebar (relocated bottom status-bar toggles) -->
+        <!-- v1.2 mod: left file-tree sidebar + editor area; + right sidebar (原底部狀態欄開關) -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="220" />
@@ -176,10 +175,9 @@
 
                         <TreeView.ItemContainerStyle>
                             <Style TargetType="TreeViewItem">
-                                <!-- MaterialDesign does not theme TreeView, so the default Aero2 TreeViewItem style uses
-                                     SystemColors.ControlTextBrush (black under a light system theme), which overrides the
-                                     window's inherited foreground and makes dark background + black text unreadable. Use the
-                                     theme resource (MaterialDesignBody) as the foreground so it follows light/dark automatically. -->
+                                <!-- MaterialDesign 主題冇覆蓋 TreeView，默認 Aero2 TreeViewItem 樣式用
+                                     SystemColors.ControlTextBrush（系統淺色主題下 = 黑）override 咗窗口繼承前景，
+                                     深色底 + 黑字不可讀。用主題資源 (MaterialDesignBody) 做前景，深/淺主題自動跟。 -->
                                 <Setter Property="Foreground"
                                         Value="{DynamicResource MaterialDesignBody}" />
                                 <Setter Property="IsExpanded"
@@ -254,14 +252,13 @@
                           DragCompleted="OnExplorerSplitterDragCompleted" />
 
             <!-- Text Editor Area -->
-            <!-- Fix: splitting the tab strip into two columns (tabs * / [+] Auto) made the [+] column span the
-                 full window height, wasting a full-height horizontal strip. Instead overlay them: [+] shares
-                 the same Grid cell as the TabControl and floats, top-right aligned, over the empty space at
-                 the right end of the tab strip — zero layout cost, and the tab area fills the full width again.
-                 Panel.ZIndex=1 puts [+] above the TabControl so it stays clickable; when the tab row is full the
-                 last tab runs under [+], but the strip scrolls horizontally so real overlap is rare.
-                 The TabControl ControlTemplate is untouched (MaterialDesign theme preserved); the height is synced
-                 in code-behind to the measured TabItem height rather than hard-coded (fits the tab strip at any theme/DPI). -->
+            <!-- 修復：將分頁區拆成兩欄（分頁 *／[+] Auto），[+] 嗰一欄由視窗最頂佔到
+                 最底，白咗一條全高橫向空間。改為疊加層：[+] 同 TabControl 用同一個 Grid 單元格，
+                 靠右上角對齊浮喺分頁條右端嘅空白位——零空間成本，分頁區恢復食滿整個寬度。
+                 Panel.ZIndex=1 令 [+] 疊喺 TabControl 之上、點得到；分頁行滿時最後一個分頁會行近
+                 [+] 底下（分頁條本身有水平滾動，實際好少撞到）。
+                 唔改 TabControl 嘅 ControlTemplate（MaterialDesign 主題原樣保留）；高度由 code-behind
+                 跟分頁項（TabItem）實測高度同步，唔硬編數值（任何主題／DPI 都貼齊分頁條）。 -->
             <TabControl x:Name="EditorTabControl"
                         Grid.Column="1"
                         ItemsSource="{Binding Documents}"
@@ -274,13 +271,23 @@
 
                 <TabControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal"
-                                    MaxWidth="300">
+                        <!-- 修復：根因——StackPanel 水平佈局以無限寬度測量子元素，超長檔名嘅
+                             TextBlock 唔會被截斷，會把 ✕ 按鈕推出 MaxWidth=300 嘅裁剪區外（視覺上
+                             唔見／點唔到）。改用 Grid 兩列：列1 * 負責截斷顯示，列2 Auto 釘實按鈕。 -->
+                        <Grid MaxWidth="300">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                            <TextBlock Text="{Binding DisplayName}"
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding DisplayName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding DisplayName}"
                                        VerticalAlignment="Center" />
 
-                            <Button Height="Auto"
+                            <Button Grid.Column="1"
+                                    Height="Auto"
                                     VerticalAlignment="Center"
                                     Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                     CommandParameter="{Binding}"
@@ -288,15 +295,15 @@
 
                                 <materialDesign:PackIcon Kind="Close" />
                             </Button>
-                        </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </TabControl.ItemTemplate>
 
                 <TabControl.ContentTemplate>
                     <DataTemplate>
                         <!-- v1.2 mod: editor (TextBox) and Markdown browse view (FlowDocumentScrollViewer) stacked,
-                             IsPreviewMode (browse mode + MD) decides which one shows; the hidden one is excluded from layout, zero content loss.
-                             For non-MD browse state IsPreviewMode=false — the editor shows as usual, only the TextBox becomes IsReadOnly (read-only in appearance, not rendered).
+                             IsPreviewMode (瀏覽模式＋MD) decides which one shows; the hidden one is excluded from layout, zero content loss.
+                             非 MD 瀏覽態 IsPreviewMode=false——編輯區照常顯示，只係 TextBox 變 IsReadOnly（同外觀只讀，唔渲染）。
                              v1.3 mod: line-number gutter on the left (separate Grid column, horizontal scroll doesn't drag it away;
                              auto-hidden in MD browse preview). -->
                         <Grid>
@@ -314,7 +321,7 @@
                                                 Value="{Binding ShowLineNumbers, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVis}}" />
                                         <Style.Triggers>
                                             <!-- v1.3: auto-hidden in MD browse preview (IsPreviewMode), auto-restored when switching back to edit mode.
-                                                 In non-MD browse state the line numbers are not hidden — the appearance is identical to edit mode. -->
+                                                 非 MD 瀏覽態唔收起行號——外觀同編輯態完全一致。 -->
                                             <DataTrigger Binding="{Binding IsPreviewMode}"
                                                          Value="True">
                                                 <Setter Property="Visibility"
@@ -347,7 +354,7 @@
                                                       HorizontalScrollBarVisibility="Auto"
                                                       Background="{StaticResource MaterialDesignDarkSeparatorBackground}" />
 
-                            <!-- Render progress bar — when a large file switches to browse mode it runs 0→100 then auto-hides (styled like the right sidebar: MaterialDesign thin bar + theme color) -->
+                            <!-- 渲染進度條——大檔切瀏覽時 0→100 後自動收埋（風格跟右側欄：MaterialDesign 薄條＋主題色） -->
                             <ProgressBar Grid.Column="1"
                                          Height="3"
                                          VerticalAlignment="Top"
@@ -363,12 +370,11 @@
                 </TabControl.ContentTemplate>
             </TabControl>
 
-            <!-- [+] — overlaid on the right end of the tab strip (same Grid cell as the TabControl, no longer
-                 its own column, so the tab area's right edge meets the window's right edge). Opens one new blank
-                 tab in this window (reuses OpenNewTabCommand; no new window, no duplicated new-tab logic).
-                 HorizontalAlignment=Right + VerticalAlignment=Top pins it to the tab-strip row; the height is
-                 synced in code-behind to the measured TabItem height, and MinWidth + Padding (instead of a fixed
-                 Width) keeps the content from clipping at any font scale/DPI. -->
+            <!-- [+] —— 疊加喺分頁條右端（同 TabControl 同一個 Grid 單元格，唔再獨佔一欄，
+                 所以分頁區右緣直接貼到視窗右緣）。同一視窗開一個新空白分頁（複用 OpenNewTabCommand，
+                 唔開新視窗、唔重寫新分頁邏輯）。HorizontalAlignment=Right + VerticalAlignment=Top：
+                 貼住分頁條右端嗰一行；Height 由 code-behind 同步 TabItem 實測高度，
+                 MinWidth + Padding（唔用固定 Width）＝任何字體縮放／DPI 下內容都唔會被截斷。 -->
             <Button x:Name="AddTabButton"
                     Grid.Column="1"
                     Panel.ZIndex="1"

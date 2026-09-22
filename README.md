@@ -22,6 +22,10 @@ A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClo
 | Path-bar Enter navigation | Typing a path into the location bar and pressing Enter opens that file; a [Go] button mirrors the gesture | Keyboard-first workflow, no mouse detour |
 | Dark-mode accent contrast | Night-mode accent switched to ice-blue (#4FC3F7); day-mode purple kept | Purple-on-dark failed legibility for daily use; blue reads cleanly on dark backgrounds |
 | Self-contained build | In-repo shim replaces upstream's external `WpfEssentials` DLL requirement | Upstream needs a companion repo built by hand before compiling; here `dotnet build` just works |
+| 渲染防抖（v1.6.4） | 長文打字改為停筆後才重繪一次（400ms 防抖）；打字期間只標記為待更新，並放棄已過時的進行中重繪 | 以往每敲一鍵就同步重新解析、重繪整份 Markdown 預覽，檔案越長越慢，動輒停頓數秒 |
+| 草稿自動保存與崩潰後恢復（v1.6.4） | 有未儲存內容的分頁每秒自動寫入磁碟草稿；保存或確認丟棄後即清除；下次啟動掃描草稿並詢問是否恢復 | 崩潰或被強制結束時，未儲存的文字不再全部流失 |
+| 崩潰隔離、宿主存活（v1.6.4） | UI 執行緒、非 UI 執行緒、無人等待的工作例外全部納入兜底；渲染類例外降級為清空預覽並記錄，不殺視窗 | 過去一條渲染例外就可能讓整個視窗消失，連帶賠上未儲存的內容 |
+| 長檔名分頁關閉鈕修復（v1.6.4） | 分頁標題改以省略號裁切，關閉鈕不再被超長檔名擠出可視範圍 | 檔名過長時分頁關不掉，只能連整個視窗一起關 |
 
 ## Building
 
