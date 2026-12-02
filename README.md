@@ -7,7 +7,7 @@
 | **繁體中文版 · 免安裝** ⭐ | **[⬇️ NotePadClone-v1.6.4-win-x64-standalone.exe](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4-standalone/NotePadClone-v1.6.4-win-x64-standalone.exe)** | 71.3 MB | 一個 `.exe`，下載後雙擊即開。**免安裝、免解壓、唔使裝 .NET** |
 | **English edition · 免安裝** | **[⬇️ NotePadClone-v1.6.4-en-win-x64-standalone.exe](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4-standalone/NotePadClone-v1.6.4-en-win-x64-standalone.exe)** | 71.3 MB | 同上，英文介面 |
 | 繁體中文 · 輕量版 | [NotePadClone-v1.6.4-win-x64.zip](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4/NotePadClone-v1.6.4-win-x64.zip) | 3.2 MB | 一個 zip，解壓後雙擊 `NotePadClone.exe`（**需先裝 .NET 8 桌面執行環境**，否則會彈錯） |
-| English · 輕量版 | [NotePadClone-v1.6.4-en-win-x64.zip](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4/NotePadClone-v1.6.4-en-win-x64.zip) | 3.1 MB | 同上，英文介面 |
+| English · 輕量版 | [NotePadClone-v1.6.4-en-win-x64.zip](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4/NotePadClone-v1.6.4-en-win-x64.zip) | 3.2 MB | 同上，英文介面 |
 
 👉 **一頁睇晒、一個掣下載**：https://Shinemind-ops.github.io/NotePadClone/
 
