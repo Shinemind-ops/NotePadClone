@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>記事本魔改版 NotePadClone — 一撳即下載</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--ink:#e8ecf2;--dim:#9aa4b2;--line:#252a33;--acc:#4FC3F7;--green:#2ea043}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:32px;margin:0 0 6px;letter-spacing:.5px}
+.sub{color:var(--dim);margin:0 0 28px}
+.banner{background:#1b2430;border:1px solid #2b3a4a;border-left:4px solid var(--acc);padding:14px 16px;border-radius:8px;margin:0 0 28px;font-size:15px}
+.btn{display:block;text-decoration:none;background:var(--green);color:#fff;border-radius:10px;padding:18px 22px;margin:14px 0;font-size:19px;font-weight:700;transition:.15s;border:2px solid transparent}
+.btn:hover{filter:brightness(1.12);border-color:#fff}
+.btn small{display:block;font-weight:400;font-size:14px;opacity:.9;margin-top:4px}
+.btn.alt{background:#21262d;border:1px solid var(--line);color:var(--ink);font-size:16px;padding:14px 18px}
+.btn.alt:hover{background:#2b313a}
+.btn.en{background:#1f6feb}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:22px 0}
+.card h2{font-size:17px;margin:0 0 10px;color:var(--acc)}
+.card p{margin:8px 0}
+ol{padding-left:22px}
+ol li{margin:6px 0}
+code{background:#0b0e13;border:1px solid var(--line);padding:1px 6px;border-radius:4px;font-size:14px}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:600}
+.feat{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;font-size:15px}
+@media(max-width:640px){.feat{grid-template-columns:1fr}}
+footer{color:var(--dim);font-size:14px;border-top:1px solid var(--line);padding-top:18px;margin-top:36px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>記事本魔改版 · NotePadClone</h1>
+<p class="sub">Windows 記事本的加強版：Markdown 即時預覽、檔案側欄、行號、全繁體中文介面。</p>
+
+<div class="banner">
+<strong>你不需要 GitHub 帳號，也不需要懂 Git。</strong><br>
+下面每個綠色按鈕都是<strong>直接下載連結</strong>，撳一下即開始下載檔案，唔使登入、唔使解壓（單檔版）。
+</div>
+
+<a class="btn" href="https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4-standalone/NotePadClone-v1.6.4-win-x64-standalone.exe">
+⬇️ 下載繁體中文版（免安裝 · 雙擊即用）
+<small>檔案：NotePadClone-v1.6.4-win-x64-standalone.exe ｜ 71.3 MB ｜ 一個 .exe，唔使裝 .NET、唔使解壓</small>
+</a>
+
+<a class="btn en" href="https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4-standalone/NotePadClone-v1.6.4-en-win-x64-standalone.exe">
+⬇️ Download English edition (no install needed)
+<small>檔案：NotePadClone-v1.6.4-en-win-x64-standalone.exe ｜ 71.3 MB ｜ 英文介面，同樣免安裝</small>
+</a>
+
+<a class="btn alt" href="https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4/NotePadClone-v1.6.4-win-x64.zip">
+輕量版：繁體中文 zip（3.2 MB）— 需要你部機已裝 .NET 8 桌面執行環境
+</a>
+
+<div class="card">
+<h2>每條連結拿到什麼</h2>
+<table>
+<tr><th>連結</th><th>你會拿到</th><th>需要什麼</th></tr>
+<tr><td>繁體中文版（免安裝）</td><td>一個 <code>.exe</code> 檔案，記事本程式本體</td><td>Windows 10 / 11 64-bit，其他乜都唔使</td></tr>
+<tr><td>English edition（免安裝）</td><td>同上，英文介面</td><td>同上</td></tr>
+<tr><td>輕量版 zip</td><td>一個 zip，解壓後雙擊 <code>NotePadClone.exe</code></td><td><strong>要已安裝 .NET 8 桌面執行環境</strong>，否則會彈錯誤</td></tr>
+</table>
+<p style="color:var(--dim);font-size:14px">唔肯定自己有冇裝 .NET 8 → 直接用免安裝版，一定開得。</p>
+</div>
+
+<div class="card">
+<h2>下載後怎麼用（三個動作）</h2>
+<ol>
+<li>撳上面的綠色按鈕 → 瀏覽器開始下載</li>
+<li>如果瀏覽器問「要保留這個檔案嗎？」→ 揀 <strong>保留</strong>（Windows 會對未簽署的程式提示，屬正常）</li>
+<li>雙擊下載好的 <code>.exe</code> → 記事本即刻打開（第一次開會慢 2–3 秒，之後正常）</li>
+</ol>
+</div>
+
+<div class="card">
+<h2>比 Windows 記事本多了什麼</h2>
+<div class="feat">
+<div>✅ Markdown 即時預覽（表格、標題、程式碼）</div>
+<div>✅ 檔案總管側欄，一個資料夾入面快速切換</div>
+<div>✅ 行號（可開關）</div>
+<div>✅ 全繁體中文介面</div>
+<div>✅ 複製唔會卡死（修好剪貼簿凍結）</div>
+<div>✅ 草稿每秒自動儲存，崩潰後可恢復</div>
+<div>✅ 多分頁 ＋ 可見的「＋」新分頁掣</div>
+<div>✅ 深色模式（夜間冰藍配色）</div>
+</div>
+</div>
+
+<footer>
+<p>版本 <strong>v1.6.4</strong>｜Windows 10 / 11（64-bit）｜授權 GPL-3.0
+｜原始碼：<a href="https://github.com/Shinemind-ops/NotePadClone">github.com/Shinemind-ops/NotePadClone</a>
+｜上游：<a href="https://github.com/thomaswening/NotePadClone">thomaswening/NotePadClone</a></p>
+<p>全部版本：<a href="https://github.com/Shinemind-ops/NotePadClone/releases">Releases 頁</a></p>
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,5 +1,21 @@
 ﻿# NotePadClone — Traditional-Chinese Enhanced Fork
 
+## ⬇️ 下載（唔使識編程、唔使裝任何嘢）
+
+| 想要什麼 | 一撳即下載 | 大小 | 這條連結拿到什麼 |
+|---|---|---|---|
+| **繁體中文版 · 免安裝** ⭐ | **[⬇️ NotePadClone-v1.6.4-win-x64-standalone.exe](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4-standalone/NotePadClone-v1.6.4-win-x64-standalone.exe)** | 71.3 MB | 一個 `.exe`，下載後雙擊即開。**免安裝、免解壓、唔使裝 .NET** |
+| **English edition · 免安裝** | **[⬇️ NotePadClone-v1.6.4-en-win-x64-standalone.exe](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4-standalone/NotePadClone-v1.6.4-en-win-x64-standalone.exe)** | 71.3 MB | 同上，英文介面 |
+| 繁體中文 · 輕量版 | [NotePadClone-v1.6.4-win-x64.zip](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4/NotePadClone-v1.6.4-win-x64.zip) | 3.2 MB | 一個 zip，解壓後雙擊 `NotePadClone.exe`（**需先裝 .NET 8 桌面執行環境**，否則會彈錯） |
+| English · 輕量版 | [NotePadClone-v1.6.4-en-win-x64.zip](https://github.com/Shinemind-ops/NotePadClone/releases/download/v1.6.4/NotePadClone-v1.6.4-en-win-x64.zip) | 3.1 MB | 同上，英文介面 |
+
+👉 **一頁睇晒、一個掣下載**：https://Shinemind-ops.github.io/NotePadClone/
+
+下載步驟：撳上面藍色連結 → 瀏覽器問「保留檔案？」揀保留 → 雙擊 `.exe`。完。
+（第一次開啟會慢 2–3 秒，因為單檔版要自我解壓到暫存資料夾；之後正常。）
+
+---
+
 A fork of [thomaswening/NotePadClone](https://github.com/thomaswening/NotePadClone) — the modern Windows-11-style Notepad reimagining — taken further for daily professional use: rendered Markdown viewing, a file-explorer sidebar, line numbers, a fully localized Traditional-Chinese UI, and a set of real-world reliability fixes (most notably: **copying never freezes the UI**, even when third-party clipboard software stalls the Windows clipboard chain).
 
 ## Modifications in this fork
@@ -41,7 +57,7 @@ Run: `NotePadClone/bin/Release/net8.0-windows/NotePadClone.exe`
 ## Editions
 
 - **Traditional Chinese** (this branch, `main`) — full TC-Chinese UI.
-- **English** — see branch [`english-edition`](/Shinemind-ops/NotePadClone/tree/english-edition), same v1.6.2 feature set with an English UI.
+- **English** — see branch [`english-edition`](/Shinemind-ops/NotePadClone/tree/english-edition), same v1.6.4 feature set with an English UI.
   Prebuilt binaries for both editions are on the [Releases page](/Shinemind-ops/NotePadClone/releases).
 
 ## Documentation
